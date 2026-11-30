@@ -198,11 +198,11 @@ OBS_LABELS = {
     for obs, marker in OBS_TO_CYTOF_MARKER.items()
 }
 
-# Condition display labels
+# Condition display labels: stimulus plus inhibitor
 CONDITION_LABELS = {
     "EGF": "EGF",
-    "iEGFR": "+iRTK",
-    "iMEK": "+iMEK",
+    "iEGFR": "EGF + RTKi",
+    "iMEK": "EGF + MEKi",
 }
 
 # Reference palette and labels for trajectory plots
