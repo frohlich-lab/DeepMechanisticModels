@@ -343,42 +343,59 @@ def paired_tests(
 
 # ── Plotting ──────────────────────────────────────────────────────────
 
-# (ref, dataset) -> tick label; "val" holds the held-out predictions
-PLOT_LABELS = {
+# Boxes in Fig. 1C: (ref, dataset) -> tick label; "val" holds the held-out
+# predictions. The elastic net is the paper's linear-regression baseline
+# (MODEL_LABELS in figure_config), so it carries that name here too.
+PLOT_BOXES = {
     ("DMM", "train"): "DMM train",
     ("DMM", "val"): "DMM test",
-    ("avg_model", "val"): "Neg. control",
-    ("linreg", "val"): "Linear reg.",
-    ("lasso", "val"): "Lasso",
-    ("elasticnet", "val"): "Elastic net",
-    ("sample", "val"): "Pos. control",
+    ("elasticnet", "val"): "Linear reg.",
 }
+NOISE_LINE_STYLE = {"color": "#999999", "linestyle": "--"}
 
 
-def plot_rmse_by_method(ax, combo: pd.DataFrame, noise_sigma: float = None):
-    """Boxplot of per-combo RMSE: DMM train/test and the test-set baselines."""
+def plot_rmse_by_method(
+    ax,
+    combo: pd.DataFrame,
+    noise: float = None,
+    boxes: dict = None,
+    highlight: dict = None,
+    seed: int = 0,
+):
+    """Per-combo RMSE of the DMM against the controls and a regression baseline.
+
+    ``boxes`` maps ``(ref, dataset)`` to a label and is drawn as boxes with the
+    combos as points (default ``PLOT_BOXES``). The negative and positive
+    controls are horizontal lines at their median RMSE on the test combos and
+    ``noise`` is the noise floor, styled like the reference lines of the other
+    figures. ``highlight`` maps tags to DMM test combos ``(cell_line,
+    condition, observable)``, whose points are marked and tagged.
+
+    Returns the reference lines, for a legend.
+    """
     import seaborn as sns
+    from matplotlib import patheffects
 
     from figures_paper.figure_config import (
         BARPLOT_REF_LINE_COLORS,
+        BARPLOT_REF_LINE_STYLES,
+        BARPLOT_REF_LINE_WIDTH,
         FONTSIZE,
         LW_THIN,
-        REF_PALETTE,
+        REF_DISPLAY_MAP,
         configure_axis_spines,
     )
 
-    colors = {
-        ("DMM", "train"): "#1f77b4",
-        ("DMM", "val"): "#d62728",
-        ("avg_model", "val"): BARPLOT_REF_LINE_COLORS["negative control"],
-        ("sample", "val"): REF_PALETTE["sample"],
-        **{(m, "val"): "#bdbdbd" for m in REGRESSION_MODES},
+    boxes = PLOT_BOXES if boxes is None else boxes
+    colors = {("DMM", "train"): "#1f77b4", ("DMM", "val"): "#d62728"}
+    present = set(zip(combo["ref"], combo["dataset"]))
+    keys = [key for key in boxes if key in present]
+    rows = {
+        key: combo[(combo["ref"] == key[0]) & (combo["dataset"] == key[1])]
+        for key in keys
     }
-    keys = list(zip(combo["ref"], combo["dataset"]))
-    df = combo.assign(method=[PLOT_LABELS.get(k) for k in keys])
-    df = df[df["method"].notna()]
-    order = [k for k in PLOT_LABELS if k in set(keys)]
-    names = [PLOT_LABELS[k] for k in order]
+    df = pd.concat([rows[key].assign(method=boxes[key]) for key in keys])
+    names = [boxes[key] for key in keys]
 
     sns.boxplot(
         data=df,
@@ -386,37 +403,83 @@ def plot_rmse_by_method(ax, combo: pd.DataFrame, noise_sigma: float = None):
         y="rmse",
         order=names,
         hue="method",
-        palette={PLOT_LABELS[k]: colors[k] for k in order},
+        palette={boxes[key]: colors.get(key, "#bdbdbd") for key in keys},
         legend=False,
         width=0.6,
         linewidth=LW_THIN,
         fliersize=0,
         ax=ax,
     )
-    sns.stripplot(
-        data=df,
-        x="method",
-        y="rmse",
-        order=names,
-        color="#333333",
-        size=1,
-        alpha=0.5,
-        jitter=0.2,
-        ax=ax,
-    )
-    if noise_sigma is not None:
-        ax.axhline(
-            noise_sigma, color="#555555", linestyle="--", linewidth=LW_THIN
+    # The combos as points; highlighted ones sit on the box's center line and
+    # are tagged to its right
+    rng = np.random.default_rng(seed)
+    test_x = keys.index(("DMM", "val")) if ("DMM", "val") in keys else None
+    marked = pd.MultiIndex.from_tuples(list((highlight or {}).values()))
+    for x, key in enumerate(keys):
+        points = rows[key]
+        if x == test_x:
+            points = points[~points.set_index(COMBO).index.isin(marked)]
+        ax.scatter(
+            x + rng.uniform(-0.2, 0.2, len(points)),
+            points["rmse"],
+            s=1,
+            color="#333333",
+            alpha=0.5,
+            linewidths=0,
+            zorder=3,
         )
-        ax.text(
-            1.01,
-            noise_sigma,
-            "noise",
-            transform=ax.get_yaxis_transform(),
-            ha="left",
-            va="center",
-            fontsize=FONTSIZE,
-            color="#555555",
+    if highlight and test_x is not None:
+        test = rows[("DMM", "val")].set_index(COMBO)["rmse"]
+        for tag, key in highlight.items():
+            ax.scatter(
+                test_x,
+                test[key],
+                s=14,
+                color="white",
+                edgecolors="black",
+                linewidths=0.8,
+                zorder=5,
+            )
+            ax.text(
+                test_x + 0.34,
+                test[key],
+                tag,
+                ha="left",
+                va="center",
+                fontsize=FONTSIZE,
+                color="#d62728",
+                zorder=5,
+                path_effects=[
+                    patheffects.withStroke(linewidth=2, foreground="white")
+                ],
+            )
+
+    lines = []
+    for ref in ("avg_model", "sample"):
+        rmse = combo.loc[
+            (combo["ref"] == ref) & (combo["dataset"] == "val"), "rmse"
+        ]
+        if len(rmse):
+            label = REF_DISPLAY_MAP[ref]
+            lines.append(
+                ax.axhline(
+                    rmse.median(),
+                    color=BARPLOT_REF_LINE_COLORS[label],
+                    linestyle=BARPLOT_REF_LINE_STYLES[label],
+                    linewidth=BARPLOT_REF_LINE_WIDTH,
+                    label=label,
+                    zorder=2.5,
+                )
+            )
+    if noise is not None:
+        lines.append(
+            ax.axhline(
+                noise,
+                linewidth=BARPLOT_REF_LINE_WIDTH,
+                label="noise floor",
+                zorder=2.5,
+                **NOISE_LINE_STYLE,
+            )
         )
     ax.set_xlabel("")
     ax.set_ylabel("RMSE")
@@ -427,7 +490,7 @@ def plot_rmse_by_method(ax, combo: pd.DataFrame, noise_sigma: float = None):
     configure_axis_spines(ax, top=False, right=False, left=True, bottom=True)
     ax.tick_params(left=True, bottom=True, labelleft=True, labelbottom=True)
     ax.grid(False)
-    return ax
+    return lines
 
 
 def main(
