@@ -3,7 +3,6 @@
 #
 # TODO(authors) before minting the Zenodo DOI:
 #   - confirm the author list for the software record
-#   - add `license:` (SPDX identifier) once a LICENSE file exists
 #   - add `version:`, `date-released:` and the Zenodo `doi:`
 #   - point preferred-citation at the Cell Systems article once published
 cff-version: 1.2.0
@@ -31,6 +30,7 @@ authors:
       Dynamics of Living Systems Laboratory, The Francis Crick Institute,
       London, UK
 repository-code: "https://github.com/frohlich-lab/DeepMechanisticModels"
+license: MIT
 keywords:
   - deep mechanistic models
   - mechanistic modeling

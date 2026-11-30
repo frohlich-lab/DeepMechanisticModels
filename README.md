@@ -103,11 +103,10 @@ ID mapping are cached in the repository (`features/.annotation_cache/`,
 The five held-out test cell lines (CAL120, CAMA1, HCC1143, KPL1, ZR75B) come
 from the mass cytometry data of Tognetti et al. (2021; Mendeley Data
 [doi:10.17632/gvh2vtg86r.1](https://doi.org/10.17632/gvh2vtg86r.1),
-CC BY 4.0), processed with `cytof/scan_fcs.py` and read from Synapse
-`syn71996733`.
-<!-- TODO(authors): syn71996733 is not readable by other Synapse users yet.
-Open it to registered users, or change the workflow and this paragraph; see
-revision_notes/S6_workflow.md. -->
+CC BY 4.0). They were processed with `cytof/scan_fcs.py` and are downloaded
+from the public Synapse project
+[syn71996733](https://www.synapse.org/Synapse:syn71996733) with the same
+token; these files do not require Challenge registration.
 
 Everything downloaded or derived ends up in gitignored directories (`data/`,
 `features/`, `pretrain/`, `res/`, `eval/`, `figures/`, `notebook_output/`).
@@ -211,8 +210,6 @@ figure1c (1,625 runs) account for most of it, and every run is repeated for
 jobs concurrently. A single workstation is impractical for the full set, and
 `evaluate_all` alone needs 96 GB of memory. `--config figures=...` reproduces
 a subset, e.g. one main figure.
-<!-- TODO(authors): add the measured wall time and core-hours of a full
-cluster run. -->
 
 Snakemake first builds the graph of all jobs, which for the full set took
 47 minutes in a dry run on a laptop at low priority. Restricting to the
@@ -250,3 +247,10 @@ R's limma and external API access, so they cannot run in CI.
 See `CITATION.cff`. Publications using the Challenge data must also
 acknowledge the data contributors and cite Gabor et al. (2021), as the
 Challenge data use conditions require.
+
+## License
+
+The code is released under the MIT License, see `LICENSE`. The license does
+not cover the data: the Challenge data remain under the Challenge's data use
+conditions, and the Tognetti et al. (2021) mass cytometry data under
+CC BY 4.0.
