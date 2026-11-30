@@ -349,7 +349,7 @@ def paired_tests(
 PLOT_BOXES = {
     ("DMM", "train"): "DMM train",
     ("DMM", "val"): "DMM test",
-    ("elasticnet", "val"): "Linear reg.",
+    ("elasticnet", "val"): "Linear reg. test",
 }
 NOISE_LINE_STYLE = {"color": "#999999", "linestyle": "--"}
 
@@ -435,9 +435,9 @@ def plot_rmse_by_method(
                 test_x,
                 test[key],
                 s=14,
-                color="white",
+                color="#d62728",
                 edgecolors="black",
-                linewidths=0.8,
+                linewidths=0.6,
                 zorder=5,
             )
             ax.text(
