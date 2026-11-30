@@ -1,3 +1,4 @@
+import re
 import warnings
 from dataclasses import replace
 from pathlib import Path
@@ -239,32 +240,41 @@ for mode in ["linreg", "lasso", "elasticnet"]:
     print(
         f"Building pipeline and training estimator for {mode} on {conf.context}..."
     )
-    # Select alpha over the DMM's own 5 CV folds: each split holds out its cell
-    # line while the rest train, mirroring training_samples() per split. All five
-    # lie inside the training set, so the held-out samples never enter the fit -
-    # note val_samples("all") *is* common.test_samples.
-    fold_of = {
-        cell_line: fold
-        for fold, split in enumerate(sorted(SPLITS))
-        for cell_line in val_samples(Wildcards(conf.data, split))
-    }
-    test_fold = [
-        fold_of.get(cell_line, -1)
-        for cell_line in input_features_dict["train"].index
-    ]
-    n_folds = len({fold for fold in test_fold if fold >= 0})
-    if n_folds < 2:
-        raise ValueError(
-            f"expected the {len(SPLITS)} DMM CV folds inside the training set, "
-            f"found {n_folds}"
-        )
-    print(f"Selecting alpha over the DMM's {n_folds} CV folds")
+    if re.search(r"_\d+pct_\d+", conf.samples):
+        # Data-fraction subsamples (figure6) mostly lack the DMM's CV lines (a
+        # 10% subsample holds 0-1 of them), so alpha keeps scikit-learn's
+        # 5-fold split within the subsample, at every fraction alike.
+        cv = 5
+        print("Selecting alpha by 5-fold CV within the subsample")
+    else:
+        # Select alpha over the DMM's own CV folds: each fold holds out one of
+        # its CV cell lines while the rest train, mirroring training_samples()
+        # per split. For split "all" all five lie inside the training set; a CV
+        # split leaves out its own line, so four remain. The held-out samples
+        # never enter the fit - note val_samples("all") *is* common.test_samples.
+        fold_of = {
+            cell_line: fold
+            for fold, split in enumerate(sorted(SPLITS))
+            for cell_line in val_samples(Wildcards(conf.data, split))
+        }
+        test_fold = [
+            fold_of.get(cell_line, -1)
+            for cell_line in input_features_dict["train"].index
+        ]
+        n_folds = len({fold for fold in test_fold if fold >= 0})
+        if n_folds < 2:
+            raise ValueError(
+                f"expected the {len(SPLITS)} DMM CV folds inside the training "
+                f"set, found {n_folds}"
+            )
+        cv = PredefinedSplit(test_fold=test_fold)
+        print(f"Selecting alpha over the DMM's {n_folds} CV folds")
 
     trained_pipeline, features_train = train_pipeline(
         input_data_train=input_features_dict["train"],
         output_data_train=output_data_train,
         pipeline_steps=[mode],
-        cv=PredefinedSplit(test_fold=test_fold),
+        cv=cv,
     )
 
     for dataset in ["train", "val"]:
