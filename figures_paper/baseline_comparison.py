@@ -347,11 +347,11 @@ def paired_tests(
 # predictions. The elastic net is the paper's linear-regression baseline
 # (MODEL_LABELS in figure_config), so it carries that name here too.
 PLOT_BOXES = {
-    ("DMM", "train"): "DMM train",
-    ("DMM", "val"): "DMM test",
-    ("elasticnet", "val"): "Linear reg. test",
+    ("DMM", "train"): "DMM\n(train)",
+    ("DMM", "val"): "DMM\n(test)",
+    ("elasticnet", "val"): "Linear reg.\n(test)",
 }
-NOISE_LINE_STYLE = {"color": "#999999", "linestyle": "--"}
+NOISE_LINE_STYLE = {"color": "#ff7f0e", "linestyle": "--"}
 
 
 def plot_rmse_by_method(
@@ -360,6 +360,7 @@ def plot_rmse_by_method(
     noise: float = None,
     boxes: dict = None,
     highlight: dict = None,
+    ymax: float = None,
     seed: int = 0,
 ):
     """Per-combo RMSE of the DMM against the controls and a regression baseline.
@@ -369,12 +370,14 @@ def plot_rmse_by_method(
     controls are horizontal lines at their median RMSE on the test combos and
     ``noise`` is the noise floor, styled like the reference lines of the other
     figures. ``highlight`` maps tags to DMM test combos ``(cell_line,
-    condition, observable)``, whose points are marked and tagged.
+    condition, observable)``, whose points are marked and tagged. Points above
+    ``ymax`` are drawn as triangles in a row above the axis, labeled "> ymax".
 
     Returns the reference lines, for a legend.
     """
     import seaborn as sns
     from matplotlib import patheffects
+    from matplotlib.transforms import ScaledTranslation
 
     from figures_paper.figure_config import (
         BARPLOT_REF_LINE_COLORS,
@@ -413,21 +416,41 @@ def plot_rmse_by_method(
     # The combos as points; highlighted ones sit on the box's center line and
     # are tagged to its right
     rng = np.random.default_rng(seed)
+    # Points above ymax go in a row 10 pt above the top of the axis
+    above_axis = ax.get_xaxis_transform() + ScaledTranslation(
+        0, 10 / 72, ax.figure.dpi_scale_trans
+    )
     test_x = keys.index(("DMM", "val")) if ("DMM", "val") in keys else None
     marked = pd.MultiIndex.from_tuples(list((highlight or {}).values()))
+    above = False
     for x, key in enumerate(keys):
         points = rows[key]
         if x == test_x:
             points = points[~points.set_index(COMBO).index.isin(marked)]
+        points = points.assign(x=x + rng.uniform(-0.2, 0.2, len(points)))
+        out = points["rmse"] > ymax if ymax is not None else False
         ax.scatter(
-            x + rng.uniform(-0.2, 0.2, len(points)),
-            points["rmse"],
+            points.loc[~out, "x"],
+            points.loc[~out, "rmse"],
             s=1,
             color="#333333",
             alpha=0.5,
             linewidths=0,
             zorder=3,
         )
+        if ymax is not None and out.any():
+            above = True
+            ax.scatter(
+                points.loc[out, "x"],
+                np.ones(out.sum()),
+                transform=above_axis,
+                marker="^",
+                s=6,
+                color="#333333",
+                linewidths=0,
+                clip_on=False,
+                zorder=3,
+            )
     if highlight and test_x is not None:
         test = rows[("DMM", "val")].set_index(COMBO)["rmse"]
         for tag, key in highlight.items():
@@ -481,12 +504,25 @@ def plot_rmse_by_method(
                 **NOISE_LINE_STYLE,
             )
         )
+    if ymax is not None:
+        ax.set_ylim(top=ymax)
+        # Fixed tick format, so the "> ymax" label matches the tick labels
+        # whatever spacing the locator picks
+        ax.yaxis.set_major_formatter("{x:.2f}")
+    if above:
+        ax.text(
+            -0.03,
+            1,
+            f"> {ymax:.2f}",
+            transform=ax.transAxes
+            + ScaledTranslation(0, 10 / 72, ax.figure.dpi_scale_trans),
+            ha="right",
+            va="center",
+            fontsize=FONTSIZE,
+        )
     ax.set_xlabel("")
     ax.set_ylabel("RMSE")
-    ax.tick_params(axis="x", labelsize=FONTSIZE, rotation=45)
-    for label in ax.get_xticklabels():
-        label.set_horizontalalignment("right")
-        label.set_rotation_mode("anchor")
+    ax.tick_params(axis="x", labelsize=FONTSIZE)
     configure_axis_spines(ax, top=False, right=False, left=True, bottom=True)
     ax.tick_params(left=True, bottom=True, labelleft=True, labelbottom=True)
     ax.grid(False)
