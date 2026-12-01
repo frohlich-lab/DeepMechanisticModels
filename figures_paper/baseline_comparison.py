@@ -3,6 +3,8 @@
 - per-(cell line x condition x observable) RMSE of the DMM, the mechanistic
   controls (``avg_model``, ``sample``) and the regression baselines
 - paired Wilcoxon signed-rank tests of the DMM against each of them
+- a model-free reference, the mean measured trajectory of the training
+  lines, compared with the negative control (``avg_model``)
 - the measurement noise floor, estimated from replicate measurements
 
 Run as a script to print the noise floor and, where the aggregated
@@ -38,6 +40,9 @@ from common import (  # noqa: E402
 COMBO = ["cell_line", "condition", "observable"]
 MECHANISTIC_REFS = ["DMM", "avg_model", "sample"]
 BASELINES = ["avg_model", *REGRESSION_MODES, "sample"]
+# Model-free reference: the mean measured trajectory of the training lines.
+# Reported next to the negative control, outside the Holm family of BASELINES.
+DATA_AVERAGE = "data_average"
 
 # Which held-out predictions count as "test". The models of split "all" are
 # trained on all 58 training lines and predict the five test lines; each CV
@@ -276,6 +281,60 @@ def matched_combo_rmse(
         .median()
         .reset_index(),
         coverage,
+    )
+
+
+def data_average_combo_rmse(
+    traj: pd.DataFrame,
+    meas: pd.DataFrame,
+    context: str,
+    features: str,
+    data: str = "dream_cytof",
+    splits=None,
+) -> pd.DataFrame:
+    """Per-combo RMSE of the mean measured trajectory of the training lines.
+
+    For each split, every combo is predicted by the average over that
+    split's training lines (replicates averaged within a line first) at the
+    same condition, observable and time. This is the data the negative
+    control (``avg_model``) is fitted to, so the two agree where the
+    mechanistic model structure does not limit the population-average fit.
+    Scored on the same measurement rows as ``matched_combo_rmse``, with the
+    same median over splits; ``meas`` must hold the training lines of every
+    split (``load_scored_measurements``).
+    """
+    df = _select(
+        traj.rename(columns={"sample": "cell_line"}), context, features, splits
+    )
+    keys = ["samples", "dataset", *COMBO, petab.TIME]
+    rows = df.loc[df["ref"] == "avg_model", keys + ["obs"]]
+    point = ["condition", "observable", petab.TIME]
+    per_line = meas.groupby(["cell_line", *point])[petab.MEASUREMENT].mean()
+    preds = []
+    for split, split_rows in rows.groupby("samples"):
+        lines = training_samples(Wildcards(data, split))
+        average = (
+            per_line[per_line.index.get_level_values("cell_line").isin(lines)]
+            .groupby(point)
+            .mean()
+            .rename("sim")
+        )
+        preds.append(
+            split_rows.merge(average.reset_index(), on=point, how="left")
+        )
+    pred = pd.concat(preds, ignore_index=True)
+    if pred["sim"].isna().any():
+        raise ValueError("time points without training measurements")
+    pred["sq"] = np.square(pred["obs"] - pred["sim"])
+    return (
+        pred.groupby(["dataset", "samples", *COMBO])["sq"]
+        .mean()
+        .pow(0.5)
+        .groupby(["dataset", *COMBO])
+        .median()
+        .rename("rmse")
+        .reset_index()
+        .assign(ref=DATA_AVERAGE)[["ref", "dataset", *COMBO, "rmse"]]
     )
 
 
@@ -588,6 +647,23 @@ def main(
             print(
                 f"-- {label}\n",
                 paired_tests(combo).round(4).to_string(index=False),
+            )
+        average = data_average_combo_rmse(
+            traj, meas, context, features, data, splits
+        )
+        with_average = pd.concat([matched, average], ignore_index=True)
+        for reference, baseline in (
+            (DATA_AVERAGE, "avg_model"),
+            ("DMM", DATA_AVERAGE),
+        ):
+            print(
+                f"-- {reference} vs. {baseline} (own test, not in the Holm"
+                " family above; '_dmm' columns refer to the first method)\n",
+                paired_tests(
+                    with_average, reference=reference, baselines=[baseline]
+                )
+                .round(4)
+                .to_string(index=False),
             )
 
 
