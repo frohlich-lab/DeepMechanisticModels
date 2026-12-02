@@ -1,6 +1,6 @@
 # Citation metadata. GitHub shows it under "Cite this repository". Zenodo
 # ignores this file because .zenodo.json exists, so keep authors, license and
-# keywords the same in both. See RELEASING.md.
+# keywords the same in both.
 #
 # TODO(authors) when releasing:
 #   - set `version:` and `date-released:`, and after the first release the
