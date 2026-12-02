@@ -1,0 +1,37 @@
+{
+  "upload_type": "software",
+  "title": "Deep Mechanistic Models",
+  "description": "<p>Code to reproduce model training, hyperparameter tuning and figures of <em>Deep Mechanistic Models reveal pathway-extrinsic drivers of mammary MAPK signalling heterogeneity</em> (Fabrini &amp; Fröhlich), including a Snakemake workflow that retrieves all input data and regenerates all figures.</p><p>The input data are not included. The workflow downloads them from Synapse: the Single Cell Signaling in Breast Cancer DREAM Challenge data (syn20366914; registration for the Challenge required, no redistribution) and the processed test cell lines (syn71996733). See the README for data access and how to run the workflow.</p>",
+  "creators": [
+    {
+      "name": "Fabrini, Giacomo",
+      "orcid": "0000-0001-8601-1680",
+      "affiliation": "The Francis Crick Institute"
+    },
+    {
+      "name": "Fröhlich, Fabian",
+      "orcid": "0000-0002-5360-4292",
+      "affiliation": "The Francis Crick Institute"
+    }
+  ],
+  "license": "mit",
+  "access_right": "open",
+  "language": "eng",
+  "keywords": [
+    "deep mechanistic models",
+    "mechanistic modeling",
+    "ordinary differential equations",
+    "machine learning",
+    "MAPK signaling",
+    "breast cancer",
+    "mass cytometry"
+  ],
+  "related_identifiers": [
+    {
+      "identifier": "https://doi.org/10.64898/2026.07.30.741759",
+      "relation": "isSupplementTo",
+      "resource_type": "publication-preprint",
+      "scheme": "doi"
+    }
+  ]
+}

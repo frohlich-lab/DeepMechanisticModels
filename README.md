@@ -244,7 +244,8 @@ R's limma and external API access, so they cannot run in CI.
 
 ## Citation
 
-See `CITATION.cff`. Publications using the Challenge data must also
+See `CITATION.cff`. Releases are archived on Zenodo (see `RELEASING.md`).
+Publications using the Challenge data must also
 acknowledge the data contributors and cite Gabor et al. (2021), as the
 Challenge data use conditions require.
 

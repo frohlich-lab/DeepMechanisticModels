@@ -192,6 +192,7 @@ features/cellosaurus.txt
 /res
 /eval
 *.json
+!/.zenodo.json
 *.eps
 
 # Figures and executed copies produced by run_notebooks.py

@@ -1,9 +1,10 @@
-# Citation metadata. GitHub shows it under "Cite this repository", and Zenodo
-# reads it when it archives a GitHub release.
+# Citation metadata. GitHub shows it under "Cite this repository". Zenodo
+# ignores this file because .zenodo.json exists, so keep authors, license and
+# keywords the same in both. See RELEASING.md.
 #
-# TODO(authors) before minting the Zenodo DOI:
-#   - confirm the author list for the software record
-#   - add `version:`, `date-released:` and the Zenodo `doi:`
+# TODO(authors) when releasing:
+#   - set `version:` and `date-released:`, and after the first release the
+#     Zenodo concept `doi:`
 #   - point preferred-citation at the Cell Systems article once published
 cff-version: 1.2.0
 message: >-
