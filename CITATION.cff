@@ -2,10 +2,10 @@
 # ignores this file because .zenodo.json exists, so keep authors, license and
 # keywords the same in both.
 #
-# TODO(authors) when releasing:
-#   - set `version:` and `date-released:`, and after the first release the
-#     Zenodo concept `doi:`
-#   - point preferred-citation at the Cell Systems article once published
+# `doi:` is Zenodo's concept DOI, which resolves to the latest release.
+#
+# TODO(authors): point preferred-citation at the Cell Systems article once
+# published.
 cff-version: 1.2.0
 message: >-
   If you use this software, please cite the article given under
@@ -31,6 +31,9 @@ authors:
       Dynamics of Living Systems Laboratory, The Francis Crick Institute,
       London, UK
 repository-code: "https://github.com/frohlich-lab/DeepMechanisticModels"
+doi: "10.5281/zenodo.24758081"
+version: "r1"
+date-released: 2026-12-02
 license: MIT
 keywords:
   - deep mechanistic models
