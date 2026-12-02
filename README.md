@@ -1,5 +1,7 @@
 # Deep Mechanistic Models
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24758081.svg)](https://doi.org/10.5281/zenodo.24758081)
+
 Deep Mechanistic Models combine a machine learning component, which learns
 a latent embedding of the baseline, with a mechanistic model component,
 which integrates prior knowledge and perturbation data. The machine
@@ -257,9 +259,11 @@ cannot run in CI.
 
 ## Citation
 
-See `CITATION.cff`. Releases are archived on Zenodo. Publications using the
-Challenge data must also acknowledge the data contributors and cite Gabor et
-al. (2021), as the Challenge data use conditions require.
+See `CITATION.cff`. Releases are archived on Zenodo
+([doi:10.5281/zenodo.24758081](https://doi.org/10.5281/zenodo.24758081),
+all versions). Publications using the Challenge data must also acknowledge
+the data contributors and cite Gabor et al. (2021), as the Challenge data
+use conditions require.
 
 ## License
 
