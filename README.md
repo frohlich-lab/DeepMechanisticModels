@@ -149,9 +149,9 @@ Four prerequisites are not installable from `requirements.txt`:
 - **Synapse credentials**, see [Data access](#1-data-access).
 
 - **An OncoKB API token** (optional), for the OncoKB annotations in the
-  mutation heatmap of `figures_paper/figure_4.ipynb`. OncoKB's terms don't
-  allow redistributing its annotations, so the repository doesn't include
-  them. Request academic API access at <https://www.oncokb.org/dataAccess>
+  mutation heatmap of `figures_paper/figure_4.ipynb`. OncoKB annotations
+  are licensed (academic use requires accepting OncoKB's license), so the
+  repository doesn't include them. Request academic API access at <https://www.oncokb.org/dataAccess>
   and set `ONCOKB_API_TOKEN`. Without it, the heatmap lacks the OncoKB
   outlines. The annotations are then cached in the gitignored
   `figures_paper/.oncokb_cache.pkl`.

@@ -195,7 +195,7 @@ features/cellosaurus.txt
 !/.zenodo.json
 *.eps
 
-# OncoKB annotations may not be redistributed (figure_4.ipynb)
+# Licensed OncoKB annotations, not redistributed (figure_4.ipynb)
 figures_paper/.oncokb_cache.pkl
 
 # Figures and executed copies produced by run_notebooks.py
