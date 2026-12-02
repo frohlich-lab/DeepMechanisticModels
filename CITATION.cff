@@ -4,9 +4,8 @@
 #
 # `doi:` is Zenodo's concept DOI, which resolves to the latest release.
 #
-# TODO(authors) when releasing:
-#   - set `version:` and `date-released:`
-#   - point preferred-citation at the Cell Systems article once published
+# TODO(authors): point preferred-citation at the Cell Systems article once
+# published.
 cff-version: 1.2.0
 message: >-
   If you use this software, please cite the article given under
