@@ -192,7 +192,13 @@ features/cellosaurus.txt
 /res
 /eval
 *.json
+!/.zenodo.json
 *.eps
+
+# Licensed OncoKB annotations, not redistributed (figure_4.ipynb)
+figures_paper/.oncokb_cache.pkl
+# Marcotte et al. 2016 Table S1, downloaded by the Snakefile (license)
+figures_paper/mmc2.xlsx
 
 # Figures and executed copies produced by run_notebooks.py
 /notebook_output
