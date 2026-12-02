@@ -51,10 +51,11 @@ PAPER_FIGURES = (
 
 singularity: "docker://fabfroehlich/generic_parameter_estimation:main"
 
-# Passed through to jobs when set. Neither is required: synapseclient falls
-# back to ~/.synapseConfig, and W&B only needs a key with WANDB_MODE=online.
+# Passed through to jobs when set. None is required: synapseclient falls
+# back to ~/.synapseConfig, W&B only needs a key with WANDB_MODE=online, and
+# figure_4.ipynb works without OncoKB annotations.
 envvars:
-    *[var for var in ("SYNAPSE_AUTH_TOKEN", "WANDB_API_KEY") if var in os.environ]
+    *[var for var in ("SYNAPSE_AUTH_TOKEN", "WANDB_API_KEY", "ONCOKB_API_TOKEN") if var in os.environ]
 
 wildcard_constraints:
     figure="|".join(map(re.escape, CONTEXTS_FEATURES_BY_FIGURE)),

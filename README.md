@@ -129,7 +129,7 @@ run on Python 3.12 or later, and needs `pulp<2.8`. Only
 `estimationCluster.sh` depends on Snakemake 7, through its `--slurm` flag
 (Snakemake 8 and later use `--executor slurm`).
 
-Three prerequisites are not installable from `requirements.txt`:
+Four prerequisites are not installable from `requirements.txt`:
 
 - **BioNetGen**, needed by pysb for network generation. Download it, then point
   `BNGPATH` at the install directory (pysb only searches
@@ -147,6 +147,14 @@ Three prerequisites are not installable from `requirements.txt`:
   ```
 
 - **Synapse credentials**, see [Data access](#1-data-access).
+
+- **An OncoKB API token** (optional), for the OncoKB annotations in the
+  mutation heatmap of `figures_paper/figure_4.ipynb`. OncoKB's terms don't
+  allow redistributing its annotations, so the repository doesn't include
+  them. Request academic API access at <https://www.oncokb.org/dataAccess>
+  and set `ONCOKB_API_TOKEN`. Without it, the heatmap lacks the OncoKB
+  outlines. The annotations are then cached in the gitignored
+  `figures_paper/.oncokb_cache.pkl`.
 
 Training logs to [Weights & Biases](https://wandb.ai) when `WANDB_MODE=online`
 (the default outside `reproduce.sh`), which needs a W&B account and
