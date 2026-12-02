@@ -33,6 +33,8 @@ authors:
       London, UK
 repository-code: "https://github.com/frohlich-lab/DeepMechanisticModels"
 doi: "10.5281/zenodo.24758081"
+version: "r1"
+date-released: 2026-12-02
 license: MIT
 keywords:
   - deep mechanistic models
