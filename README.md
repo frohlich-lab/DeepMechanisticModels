@@ -18,7 +18,8 @@ The [snakemake](https://snakemake.readthedocs.io/en/stable) workflow in
 `Snakefile` chains every step from data download to figures:
 
 1. **Data download**: `load_data` (Synapse), MOSA embeddings (figshare, in
-   `process_data`) and MSigDB gene sets (`download_msigdb`).
+   `process_data`), MSigDB gene sets (`download_msigdb`) and Table S1 of
+   Marcotte et al. (2016) (`download_marcotte_table`).
 2. **Preprocessing**: `process_data` writes PEtab problems,
    `compile_mechanistic_model` compiles them with AMICI.
 3. **Feature selection**: `select_features`.
@@ -94,11 +95,14 @@ downloads it through the Synapse API instead. One-time setup:
 That is all. `load_data.py` then downloads the CyTOF, proteomics and RNA-seq
 data automatically. The other inputs are public and also fetched
 automatically: the MOSA latent embeddings (Cai et al., 2024; figshare
-[doi:10.6084/m9.figshare.24562765.v1](https://doi.org/10.6084/m9.figshare.24562765.v1))
-and the MSigDB C2 canonical pathways (v2025.1.Hs). Cell line annotations
-(Cellosaurus, cBioPortal, Cell Model Passports, ClinVar/OncoKB) and the UniProt
-ID mapping are cached in the repository (`features/.annotation_cache/`,
-`figures_paper/.annotation_cache.pkl`, `up_ids.json`).
+[doi:10.6084/m9.figshare.24562765.v1](https://doi.org/10.6084/m9.figshare.24562765.v1)),
+the MSigDB C2 canonical pathways (v2025.1.Hs), and Table S1 of Marcotte et
+al. (2016; [doi:10.1016/j.cell.2015.11.062](https://doi.org/10.1016/j.cell.2015.11.062)),
+whose license doesn't allow redistribution. Cell line annotations
+(Cellosaurus, cBioPortal, Cell Model Passports, ClinVar) and the UniProt ID
+mapping are cached in the repository (`features/.annotation_cache/`,
+`figures_paper/.annotation_cache.pkl`, `up_ids.json`). OncoKB annotations
+are not; see [Prerequisites](#2-prerequisites).
 
 The five held-out test cell lines (CAL120, CAMA1, HCC1143, KPL1, ZR75B) come
 from the mass cytometry data of Tognetti et al. (2021; Mendeley Data
@@ -247,8 +251,9 @@ with the notebook name â€” figures into `figures/`, derived CSVs into `data/` â€
 the repository never accumulates run artifacts. Failures write the offending
 cell and its traceback to `notebook_output/logs/`.
 
-The notebooks need the pipeline's outputs (`eval/`, `data/`, `features/`),
-R's limma and external API access, so they cannot run in CI.
+The notebooks need the pipeline's outputs (`eval/`, `data/`, `features/`,
+`figures_paper/mmc2.xlsx`), R's limma and external API access, so they
+cannot run in CI.
 
 ## Citation
 

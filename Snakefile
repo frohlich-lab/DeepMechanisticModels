@@ -1,4 +1,5 @@
 import datetime
+import hashlib
 import json
 import os
 import itertools as itt
@@ -416,6 +417,29 @@ rule download_msigdb:
         }
         Path(output[0]).write_text(json.dumps(gene_sets))
 
+# Table S1 of Marcotte et al., 2016 (doi:10.1016/j.cell.2015.11.062), read by
+# figure_4.ipynb. The Elsevier user license doesn't allow redistributing it, so
+# it is downloaded instead of committed. The CDN rejects urllib's user agent.
+MARCOTTE_TABLE_URL = (
+    'https://ars.els-cdn.com/content/image/1-s2.0-S0092867415016244-mmc2.xlsx'
+)
+MARCOTTE_TABLE_SHA256 = (
+    'a1be4814dd578e2933978db0ddc321f69ef5bb574648fbacc80ddbebce979986'
+)
+
+rule download_marcotte_table:
+    output:
+        Path('figures_paper') / 'mmc2.xlsx'
+    run:
+        request = urllib.request.Request(
+            MARCOTTE_TABLE_URL, headers={'User-Agent': 'Mozilla/5.0'}
+        )
+        with urllib.request.urlopen(request) as response:
+            content = response.read()
+        if hashlib.sha256(content).hexdigest() != MARCOTTE_TABLE_SHA256:
+            raise ValueError(f'Unexpected content from {MARCOTTE_TABLE_URL}')
+        Path(output[0]).write_bytes(content)
+
 # Everything up to the evaluation; the expensive part, meant for a cluster.
 rule paper_results:
     input:
@@ -441,6 +465,7 @@ rule paper:
         evaluation=PAPER_EVALUATIONS,
         data=rules.load_data.output,
         msigdb=rules.download_msigdb.output,
+        marcotte=rules.download_marcotte_table.output,
     output:
         touch('notebook_output/paper.done')
     resources:
@@ -460,6 +485,7 @@ rule figures:
         script='run_notebooks.py',
         data=rules.load_data.output,
         msigdb=rules.download_msigdb.output,
+        marcotte=rules.download_marcotte_table.output,
     output:
         touch('notebook_output/figures.done')
     resources:
@@ -471,6 +497,6 @@ rule figures:
         run_paper_notebooks(input.script)
 
 
-localrules: download_msigdb, paper_results
+localrules: download_msigdb, download_marcotte_table, paper_results
 
 ruleorder: pretrain_average_model > pretrain_per_sample
