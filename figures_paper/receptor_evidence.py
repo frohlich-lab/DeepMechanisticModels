@@ -68,11 +68,11 @@ SEEDS = (42, 43, 44, 45, 46)
 N_JOBS = 3  # shared laptop: never more than 3 workers
 
 RESPONSE_LABELS = {
-    "baseline pERBB2": "baseline\npERBB2",
-    "pERBB2_Y1248_obs": "ΔpERBB2",
-    "pMEK_S222_obs": "ΔpMEK",
-    "pERK_Y204_obs": "ΔpERK",
-    "pRPS6KA1_S380_obs": "Δp90RSK",
+    "baseline pERBB2": "baseline\np-ERBB2",
+    "pERBB2_Y1248_obs": "Δp-ERBB2",
+    "pMEK_S222_obs": "Δp-MEK",
+    "pERK_Y204_obs": "Δp-ERK",
+    "pRPS6KA1_S380_obs": "Δp-p90RSK",
 }
 
 CACHE_DIR = evaluations_dir / MODEL / DATA / "receptor_evidence"

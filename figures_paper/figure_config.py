@@ -1,4 +1,6 @@
 # Shared configuration for figure generation
+import re
+
 import matplotlib
 import matplotlib.pyplot as _plt
 import seaborn as sns
@@ -244,10 +246,10 @@ CONTEXT_LABELS_5B = {
 
 # CyTOF marker labels
 CYTOF_MARKER_LABELS = {
-    "p.ERBB2": "pERBB2 [a.u.]",
-    "p.MEK": "pMEK [a.u.]",
-    "p.ERK": "pERK [a.u.]",
-    "p.p90RSK": r"pp90$^{rsk}$ [a.u.]",
+    "p.ERBB2": "p-ERBB2 [a.u.]",
+    "p.MEK": "p-MEK [a.u.]",
+    "p.ERK": "p-ERK [a.u.]",
+    "p.p90RSK": r"p-p90$^{rsk}$ [a.u.]",
 }
 
 # Observable → CyTOF marker mapping for consistent annotation
@@ -337,7 +339,21 @@ def get_context_label(context: str) -> str:
 
 def get_cytof_marker_label(marker: str) -> str:
     """Get display label for a CyTOF marker."""
-    return CYTOF_MARKER_LABELS.get(marker, marker)
+    return CYTOF_MARKER_LABELS.get(marker, phospho_label(marker))
+
+
+# "p" or "p." before a protein name (pERK, p.ERK, pp90RSK, p.p38), not inside
+# a word and not the "p" of p90RSK or p38 themselves
+_PHOSPHO_PREFIX = re.compile(r"(?<![A-Za-z0-9_])p\.?(?=[A-Z]|p\d)")
+
+
+def phospho_label(text: str) -> str:
+    """Display form of phospho-protein names: pERK and p.ERK become p-ERK.
+
+    For names drawn straight from data keys (CyTOF channels such as
+    ``p.HER2``, marker columns); the keys themselves stay as they are.
+    """
+    return _PHOSPHO_PREFIX.sub("p-", str(text))
 
 
 def configure_axis_spines(
