@@ -86,7 +86,9 @@ LATENT_DIMS = {
 # Context-specific overrides for the *central value* of n_hidden (LATENT_DIMS).
 # Keys are context names; values are the central value to use for that context.
 # The scan range always comes from the global LATENT_DIMS["range"].
-# When a context is not listed the global LATENT_DIMS["central_value"] is used.
+# Feature-augmented contexts ("cytof_init_plus_tEGFR") use their base context's
+# value (see central_value_for_context); when that is not listed either, the
+# global LATENT_DIMS["central_value"] is used.
 LATENT_DIMS_BY_CONTEXT: dict[str, int] = {
     "multimodal": 6,
     "MOSA": 6,
@@ -116,6 +118,19 @@ NETWORK_DEPTH_BY_CONTEXT: dict[str, int] = {
     "multimodal": 0,
     "cytof_init": 1,
 }
+
+
+def central_value_for_context(
+    context: str, by_context: dict[str, int], default: int
+) -> int:
+    """Central value of a hyperparameter for *context*.
+
+    Feature-augmented contexts ("<base>_plus_<features>") use the value of
+    their base context, so that they differ from it only in the added inputs.
+    Contexts without an entry in *by_context* use *default*.
+    """
+    base_context = context.split("_plus_")[0]
+    return by_context.get(context, by_context.get(base_context, default))
 
 
 DROPOUT_RATES = {
