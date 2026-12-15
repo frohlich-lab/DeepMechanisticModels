@@ -72,7 +72,7 @@ RESPONSE_LABELS = {
     "pERBB2_Y1248_obs": "Δp-ERBB2",
     "pMEK_S222_obs": "Δp-MEK",
     "pERK_Y204_obs": "Δp-ERK",
-    "pRPS6KA1_S380_obs": "Δp-p90RSK",
+    "pRPS6KA1_S380_obs": r"Δp-p90$^{\mathregular{rsk}}$",
 }
 
 CACHE_DIR = evaluations_dir / MODEL / DATA / "receptor_evidence"

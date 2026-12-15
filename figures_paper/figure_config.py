@@ -244,12 +244,15 @@ CONTEXT_LABELS_5B = {
     f"cytof_init_plus_t{m}": f"+ t{m}" for m in EXTRA_MARKERS_5B_TX
 } | {f"cytof_init_plus_p{m}": f"+ p{m}" for m in EXTRA_MARKERS_5B_PROT}
 
+# p90rsk as the text writes it: superscript rsk, in the font of the label
+P90RSK_LABEL = r"p90$^{\mathregular{rsk}}$"
+
 # CyTOF marker labels
 CYTOF_MARKER_LABELS = {
     "p.ERBB2": "p-ERBB2 [a.u.]",
     "p.MEK": "p-MEK [a.u.]",
     "p.ERK": "p-ERK [a.u.]",
-    "p.p90RSK": r"p-p90$^{rsk}$ [a.u.]",
+    "p.p90RSK": f"p-{P90RSK_LABEL} [a.u.]",
 }
 
 # Observable → CyTOF marker mapping for consistent annotation
@@ -348,12 +351,14 @@ _PHOSPHO_PREFIX = re.compile(r"(?<![A-Za-z0-9_])p\.?(?=[A-Z]|p\d)")
 
 
 def phospho_label(text: str) -> str:
-    """Display form of phospho-protein names: pERK and p.ERK become p-ERK.
+    """Display form of phospho-protein names: pERK and p.ERK become p-ERK,
+    and p90RSK gets its superscript (P90RSK_LABEL).
 
     For names drawn straight from data keys (CyTOF channels such as
     ``p.HER2``, marker columns); the keys themselves stay as they are.
     """
-    return _PHOSPHO_PREFIX.sub("p-", str(text))
+    text = _PHOSPHO_PREFIX.sub("p-", str(text))
+    return text.replace("p90RSK", P90RSK_LABEL)
 
 
 def configure_axis_spines(
