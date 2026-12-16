@@ -33,6 +33,7 @@ from training_configuration import (
     NETWORK_DEPTH,
     NETWORK_DEPTH_BY_CONTEXT,
     PATHWAYS_BY_FIGURE,
+    central_value_for_context,
 )
 
 # Cache directory for correlation results
@@ -406,11 +407,13 @@ def load_embedding_data(
 
     # Only keep central values & test set (using context-specific central values)
     central_n_hidden = embedding_df["context"].map(
-        lambda c: LATENT_DIMS_BY_CONTEXT.get(c, LATENT_DIMS["central_value"])
+        lambda c: central_value_for_context(
+            c, LATENT_DIMS_BY_CONTEXT, LATENT_DIMS["central_value"]
+        )
     )
     central_depth = embedding_df["context"].map(
-        lambda c: NETWORK_DEPTH_BY_CONTEXT.get(
-            c, NETWORK_DEPTH["central_value"]
+        lambda c: central_value_for_context(
+            c, NETWORK_DEPTH_BY_CONTEXT, NETWORK_DEPTH["central_value"]
         )
     )
     embedding_df = embedding_df[

@@ -23,6 +23,7 @@ from training_configuration import (
     SPARSE_THRESH_PERCS,
     SPLITS,
     SYMMETRY_REGS,
+    central_value_for_context,
 )
 
 # Context-specific central-value overrides: param -> {context -> central_value}
@@ -102,11 +103,6 @@ def generate_linear_scan(
     ):
         raise TypeError("Inconsistent typing for linear scans!")
 
-    # Collect the set of contexts that have any central-value override
-    _contexts_with_overrides = {
-        ctx for ctx_map in _CENTRAL_VALUE_OVERRIDES.values() for ctx in ctx_map
-    }
-
     # Get global central values
     central_values = {
         hyperparam: linear_hyperparameters[hyperparam]["central_value"]
@@ -117,20 +113,12 @@ def generate_linear_scan(
     def _central_values_for_context(context: str) -> dict:
         """Return central values with context-specific overrides applied.
         Only the central value is overridden; the scan range stays global."""
-        if context not in _contexts_with_overrides:
-            return central_values
-        cv = dict(central_values)
-        for param, ctx_map in _CENTRAL_VALUE_OVERRIDES.items():
-            if context in ctx_map:
-                cv[param] = ctx_map[context]
-        return cv
-
-    def _central_for_context(context: str, param: str):
-        """Return the central value for *param* in the given *context*."""
-        ctx_map = _CENTRAL_VALUE_OVERRIDES.get(param, {})
-        if context in ctx_map:
-            return ctx_map[context]
-        return linear_hyperparameters[param]["central_value"]
+        return central_values | {
+            param: central_value_for_context(
+                context, ctx_map, central_values[param]
+            )
+            for param, ctx_map in _CENTRAL_VALUE_OVERRIDES.items()
+        }
 
     if select_central_values:
         # One config per (start, context, features) with context-aware central values
@@ -161,7 +149,7 @@ def generate_linear_scan(
                 for value in linear_hyperparameters[param][
                     "range"
                 ]  # global range
-                if _central_for_context(context, param) != value
+                if ctx_central[param] != value
             ] + [
                 prune_config(ctx_central)
                 | {"context": context, "features": features, "job": start}
