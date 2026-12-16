@@ -1,4 +1,6 @@
 # Shared configuration for figure generation
+import re
+
 import matplotlib
 import matplotlib.pyplot as _plt
 import seaborn as sns
@@ -242,12 +244,15 @@ CONTEXT_LABELS_5B = {
     f"cytof_init_plus_t{m}": f"+ t{m}" for m in EXTRA_MARKERS_5B_TX
 } | {f"cytof_init_plus_p{m}": f"+ p{m}" for m in EXTRA_MARKERS_5B_PROT}
 
+# p90rsk as the text writes it: superscript rsk, in the font of the label
+P90RSK_LABEL = r"p90$^{\mathregular{rsk}}$"
+
 # CyTOF marker labels
 CYTOF_MARKER_LABELS = {
-    "p.ERBB2": "pERBB2 [a.u.]",
-    "p.MEK": "pMEK [a.u.]",
-    "p.ERK": "pERK [a.u.]",
-    "p.p90RSK": r"pp90$^{rsk}$ [a.u.]",
+    "p.ERBB2": "p-ERBB2 [a.u.]",
+    "p.MEK": "p-MEK [a.u.]",
+    "p.ERK": "p-ERK [a.u.]",
+    "p.p90RSK": f"p-{P90RSK_LABEL} [a.u.]",
 }
 
 # Observable → CyTOF marker mapping for consistent annotation
@@ -337,7 +342,23 @@ def get_context_label(context: str) -> str:
 
 def get_cytof_marker_label(marker: str) -> str:
     """Get display label for a CyTOF marker."""
-    return CYTOF_MARKER_LABELS.get(marker, marker)
+    return CYTOF_MARKER_LABELS.get(marker, phospho_label(marker))
+
+
+# "p" or "p." before a protein name (pERK, p.ERK, pp90RSK, p.p38), not inside
+# a word and not the "p" of p90RSK or p38 themselves
+_PHOSPHO_PREFIX = re.compile(r"(?<![A-Za-z0-9_])p\.?(?=[A-Z]|p\d)")
+
+
+def phospho_label(text: str) -> str:
+    """Display form of phospho-protein names: pERK and p.ERK become p-ERK,
+    and p90RSK gets its superscript (P90RSK_LABEL).
+
+    For names drawn straight from data keys (CyTOF channels such as
+    ``p.HER2``, marker columns); the keys themselves stay as they are.
+    """
+    text = _PHOSPHO_PREFIX.sub("p-", str(text))
+    return text.replace("p90RSK", P90RSK_LABEL)
 
 
 def configure_axis_spines(
@@ -486,3 +507,39 @@ def build_barplot_legend(
             labels.append(ref_label)
 
     return handles, labels
+
+
+def panel_letter(ax, letter, *, x=None):
+    """Bold panel letter on the line of *ax*'s title.
+
+    The bottom of the letter is level with the bottom of the title, wherever
+    the legend above the axes puts the title. The letter sits 28 pt left of
+    the axes, or at *x* (fraction of the (sub)figure width) to line letters
+    up in one column.
+    """
+    title = ax._left_title if ax._left_title.get_text() else ax.title
+    if not title.get_text():
+        title = "axes fraction"  # no title: the top of the axes
+    if x is None:
+        xy, xcoords, xytext = (
+            (0, 1 if title == "axes fraction" else 0),
+            "axes fraction",
+            (-28, 0),
+        )
+    else:
+        xy, xcoords, xytext = (
+            (x, 1 if title == "axes fraction" else 0),
+            "figure fraction",
+            (0, 0),
+        )
+    ax.annotate(
+        letter,
+        xy=xy,
+        xycoords=(xcoords, title),
+        xytext=xytext,
+        textcoords="offset points",
+        fontsize=12,
+        fontweight="bold",
+        va="bottom",
+        ha="left",
+    )

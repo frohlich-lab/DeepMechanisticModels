@@ -21,6 +21,7 @@ from figure_config import (
     get_context_label,
     get_cytof_marker_label,
     get_model_label,
+    phospho_label,
 )
 
 from cell_line_annotations import load_marcotte_subtypes
@@ -1956,7 +1957,9 @@ def plot_marker_parameter_barplots(
 
         # Add marker names as y-tick labels
         ax.set_yticks(y_pos)
-        ax.set_yticklabels(top_df["marker"], fontsize=8)
+        ax.set_yticklabels(
+            [phospho_label(m) for m in top_df["marker"]], fontsize=8
+        )
         if not is_differential_expression:
             ax.set_xlim(-1, 1)
 
@@ -2143,7 +2146,9 @@ def plot_luminal_basal_barplots(
                     )
 
         ax.set_yticks(y_pos)
-        ax.set_yticklabels(top_markers, fontsize=FONTSIZE)
+        ax.set_yticklabels(
+            [phospho_label(m) for m in top_markers], fontsize=FONTSIZE
+        )
         ax.set_xlim(-1, 1)
         ax.axvline(0, color="black", linewidth=0.8)
         ax.set_xlabel("Pearson r", fontsize=FONTSIZE)
@@ -2793,7 +2798,7 @@ def plot_binned_dynamic_cytof(
 
             # Labels
             if i == n_rows - 1:
-                ax.set_xlabel("Time (min)")
+                ax.set_xlabel("time [min]")
             if j == 0:
                 ax.set_ylabel(get_cytof_marker_label(observable))
             if i == 0:
