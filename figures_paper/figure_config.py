@@ -507,3 +507,39 @@ def build_barplot_legend(
             labels.append(ref_label)
 
     return handles, labels
+
+
+def panel_letter(ax, letter, *, x=None):
+    """Bold panel letter on the line of *ax*'s title.
+
+    The bottom of the letter is level with the bottom of the title, wherever
+    the legend above the axes puts the title. The letter sits 28 pt left of
+    the axes, or at *x* (fraction of the (sub)figure width) to line letters
+    up in one column.
+    """
+    title = ax._left_title if ax._left_title.get_text() else ax.title
+    if not title.get_text():
+        title = "axes fraction"  # no title: the top of the axes
+    if x is None:
+        xy, xcoords, xytext = (
+            (0, 1 if title == "axes fraction" else 0),
+            "axes fraction",
+            (-28, 0),
+        )
+    else:
+        xy, xcoords, xytext = (
+            (x, 1 if title == "axes fraction" else 0),
+            "figure fraction",
+            (0, 0),
+        )
+    ax.annotate(
+        letter,
+        xy=xy,
+        xycoords=(xcoords, title),
+        xytext=xytext,
+        textcoords="offset points",
+        fontsize=12,
+        fontweight="bold",
+        va="bottom",
+        ha="left",
+    )
