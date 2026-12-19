@@ -1,5 +1,8 @@
 def get_samples(data_name):
-    if data_name == "dream_cytof":
+    # dream_cytof_gaincorr holds the same cell lines and model as dream_cytof; its
+    # measurements have the baseline panel factor (PC1 of the 37-marker panel at t=0)
+    # removed as a per-line multiplicative gain.  See scripts/make_cv_folds.py.
+    if data_name in ("dream_cytof", "dream_cytof_gaincorr"):
         return [
             # Complete cell lines, training for subchallenge 4
             "c184A1",

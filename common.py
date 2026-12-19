@@ -168,6 +168,99 @@ EVALUATE_ALL_CSVS = str(
 
 test_samples = ["cCAL120", "cCAMA1", "cHCC1143", "cKPL1", "cZR75B"]
 
+# Stratified 10-fold cross-validation over the training cell lines.
+#
+# The folds are built by walking the cytof_dynamic deviation ranking in serpentine
+# order, so each fold spans the whole range of trajectory deviation.  This replaces
+# the earlier design, which held out a single cell line per split and picked those
+# five lines as the most deviant ones: that selection was unstable (the fifth slot
+# was a coin flip under resampling) and the chosen lines were significantly extreme
+# in the baseline panel factor (mean |z| 1.29 vs 0.86, p = 0.015), i.e. selected in
+# part for measurement gain rather than biology.  Here every training line is
+# validated exactly once and no fold is gain-biased (Kruskal-Wallis p = 0.63).
+#
+# Regenerate with scripts/make_cv_folds.py after any change to the measurements.
+CV_FOLDS = {
+    "fold0": [
+        "cHBL100",
+        "cHCC2218",
+        "cMACLS2",
+        "cUACC3199",
+        "cUACC893",
+    ],
+    "fold1": [
+        "cCAL148",
+        "cHCC2185",
+        "cHCC38",
+        "cMFM223",
+        "cT47D",
+    ],
+    "fold2": [
+        "cBT474",
+        "cMDAMB231",
+        "cSKBR3",
+        "cUACC812",
+        "cZR751",
+        "cZR7530",
+    ],
+    "fold3": [
+        "cJIMT1",
+        "cLY2",
+        "cMCF10A",
+        "cMDAMB157",
+        "cMDAMB175VII",
+        "cOCUBM",
+    ],
+    "fold4": [
+        "c184A1",
+        "cBT20",
+        "cHCC1395",
+        "cHCC1428",
+        "cHCC1954",
+        "cHCC3153",
+    ],
+    "fold5": [
+        "cAU565",
+        "cCAL51",
+        "cEFM19",
+        "cHCC1569",
+        "cHCC1806",
+        "cHCC70",
+    ],
+    "fold6": [
+        "cBT483",
+        "cDU4475",
+        "cEFM192A",
+        "cMCF12A",
+        "cMCF7",
+        "cMDAMB134VI",
+    ],
+    "fold7": [
+        "c184B5",
+        "cHCC1500",
+        "cHCC1937",
+        "cMDAMB453",
+        "cMDAMB468",
+        "cMX1",
+    ],
+    "fold8": [
+        "cEVSAT",
+        "cHCC1419",
+        "cHDQP1",
+        "cHs578T",
+        "cMDAMB361",
+        "cMPE600",
+    ],
+    "fold9": [
+        "cBT549",
+        "cCAL851",
+        "cHCC1187",
+        "cHCC202",
+        "cMDAMB415",
+        "cMDAMB436",
+    ],
+}
+
 
 def training_samples(wildcards) -> list[str]:
     samples = get_samples(wildcards.data)
@@ -194,6 +287,8 @@ def training_samples(wildcards) -> list[str]:
 
 
 def val_samples(wildcards) -> list[str]:
+    if wildcards.samples in CV_FOLDS:
+        return sorted(CV_FOLDS[wildcards.samples])
     return (
         [f"c{wildcards.samples}"]
         if not wildcards.samples.startswith("all")

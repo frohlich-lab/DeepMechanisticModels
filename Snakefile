@@ -41,6 +41,15 @@ DATE_TAG = str(datetime.date.today())
 
 FIGURE = str(config.get("figure", "default"))
 
+# Dataset(s) to train and evaluate on; defaults to training_configuration.DATASETS.
+# Redirect with e.g. --config data=dream_cytof_gaincorr (the gain-corrected variant,
+# which has the baseline panel factor removed as a per-line multiplicative gain).
+DATASETS = (
+    tuple(str(config["data"]).split(","))
+    if "data" in config
+    else DATASETS
+)
+
 # Figure configurations (training_configuration.py) that the paper is built
 # from; targets `paper`, `paper_results` and `figures` cover all of them.
 # Restrict with e.g. --config figures=figure2,figure3

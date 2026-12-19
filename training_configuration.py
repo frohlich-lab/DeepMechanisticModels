@@ -274,12 +274,20 @@ PATHWAYS_1B = [
     "EGFR_MAPK__logobs",
 ]
 
+# Stratified 10-fold CV (common.CV_FOLDS): every training line is validated exactly
+# once.  Replaces the five single-line splits, whose lines were selected as the most
+# deviant and turned out to be baseline panel-factor outliers (p = 0.015).
 SPLITS_1B = {
-    "BT20",
-    "HCC1500",
-    "HCC2185",
-    "MCF7",
-    "UACC3199",
+    "fold0",
+    "fold1",
+    "fold2",
+    "fold3",
+    "fold4",
+    "fold5",
+    "fold6",
+    "fold7",
+    "fold8",
+    "fold9",
 }
 
 
