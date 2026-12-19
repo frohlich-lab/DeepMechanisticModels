@@ -164,7 +164,6 @@ def correct(measurements: pd.DataFrame, gains: dict) -> pd.DataFrame:
     (observableId, preequilibration, simulationCondition, time) groups -- replicate
     time courses -- whose measurements differ, so a join would corrupt them.
     """
-    raw = np.sinh(measurements.measurement.to_numpy(float)) - 1.0
     g = np.array(
         [
             gains.get((line, obs), np.nan)
@@ -177,13 +176,14 @@ def correct(measurements: pd.DataFrame, gains: dict) -> pd.DataFrame:
         & np.isfinite(g)
         & (g > 0)
     )
-    corrected = np.arcsinh(
-        np.maximum(raw / np.where(selected, g, 1.0), 0.0) + 1.0
-    )
+    # Invert only the rows being corrected.  The table also holds measurements on
+    # other scales (non-CyTOF measurement types) where sinh overflows to inf, so
+    # those rows must not be round-tripped at all.
+    values = measurements.measurement.to_numpy(float).copy()
+    raw = np.sinh(values[selected]) - 1.0
+    values[selected] = np.arcsinh(np.maximum(raw / g[selected], 0.0) + 1.0)
     out = measurements.copy()
-    out["measurement"] = np.where(
-        selected, corrected, measurements.measurement
-    )
+    out["measurement"] = values
     n_obs = int(measurements.observableId.isin(OBSERVABLES).sum())
     print(f"  corrected {int(selected.sum()):,} of {n_obs:,} observable rows")
     return out.drop(columns=["line"])
