@@ -27,9 +27,11 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 from sklearn.ensemble import RandomForestRegressor
-from sklearn.impute import KNNImputer
+from sklearn.impute import KNNImputer, SimpleImputer
 from sklearn.inspection import permutation_importance
-from sklearn.pipeline import Pipeline
+from sklearn.linear_model import RidgeCV
+from sklearn.model_selection import KFold
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from statsmodels.stats.multitest import multipletests
 
@@ -205,18 +207,90 @@ def partial_correlate(x: pd.Series, y: pd.Series, z: pd.Series) -> dict:
     }
 
 
-def correlation_table(levels: pd.DataFrame, readouts: pd.DataFrame):
+def panel_factor(tables: dict, samples: list[str]) -> tuple:
+    """The per-line factor common to the whole baseline CyTOF panel.
+
+    PC1 of the baseline markers, signed so that it rises with the panel. 97% of
+    the 37 markers load with the same sign, so it is a per-line shift common to
+    the panel -- additive on the arcsinh scale, and close to the panel's own
+    mean (r = 0.96 with the plain mean of the centred markers). The phospho
+    markers load about twice as heavily as the structural ones.
+
+    What generates it is not established. Cell size (FCS event length, r = 0.00),
+    DNA content (r = -0.12), proliferation (that is PC2, on which Ki-67 and
+    cyclin B load below this component's median) and run day (P = 0.42) are all
+    ruled out; the measured detector variation that does correlate with it,
+    ion-cloud offset and width, accounts for 13% of it. Describe it as the
+    panel-wide level and say what it is not -- it is not a growth or staining
+    axis in any sense that has been shown here.
+
+    Fitted on the training cell lines only and projected onto the held-out
+    five. It is a BASELINE axis and does not reach the dynamics: its one
+    apparent link to the perturbation data, the EGF-induced pERK response
+    (r = -0.33, p = 0.008), is arithmetic and disappears once that marker's own
+    baseline is partialled out (+0.14, p = 0.28). The other three EGF responses
+    are n.s. either way. Response is max(t>0) - t(0), so an axis that raises
+    baselines mechanically depresses it.
+
+    It accounts for a third of the baseline p-ERBB2 level, which is why the
+    correlations here are also reported with it partialled out. Removing it
+    raises a correlation with that level whenever the factor is unrelated to the
+    predictor, which is arithmetic rather than evidence about the factor.
+    """
+    from dmm.feature_selection import load_data
+
+    cytof, *_ = load_data(
+        contextualization="cytof_init",
+        samples=samples,
+        features=None,
+        **tables,
+    )
+    X = cytof.dropna(axis=1, how="any")
+    # Fit on training cell lines only and PROJECT the held-out ones: fitting the
+    # PCA on all 63 would let the five test lines shape an axis that downstream
+    # analyses then apply to them. The two versions agree closely here
+    # (loadings r = 0.996, factor r = 0.9997, correlations below shift by
+    # <= 0.005), so this changes no conclusion -- but the all-63 fit is not a
+    # defensible default.
+    fit = [s for s in X.index if s not in test_samples]
+    mean = X.loc[fit].to_numpy(float).mean(0)
+    u, sv, vt = np.linalg.svd(
+        X.loc[fit].to_numpy(float) - mean, full_matrices=False
+    )
+    loadings = pd.Series(vt[0], index=X.columns)
+    if loadings.sum() < 0:
+        loadings = -loadings
+    factor = pd.Series(
+        (X.to_numpy(float) - mean) @ loadings.to_numpy(float),
+        index=X.index,
+        name="panel factor",
+    )
+    return factor, loadings, float((sv**2 / (sv**2).sum())[0])
+
+
+def correlation_table(
+    levels: pd.DataFrame,
+    readouts: pd.DataFrame,
+    covariate: pd.Series | None = None,
+):
     """Long table of correlations, receptor level x readout.
 
-    Adds Benjamini-Hochberg q-values over all pairs in the table.
+    With ``covariate``, every cell is a partial correlation given it. Adds
+    Benjamini-Hochberg q-values over all pairs in the table.
     """
+
+    def stat(x, y):
+        if covariate is None:
+            return correlate(x, y)
+        return partial_correlate(x, y, covariate.reindex(x.index))
+
     rows = [
         {
             "modality": modality,
             "gene": gene,
             "receptor": receptor_label(modality, gene),
             "readout": readout,
-            **correlate(levels[(modality, gene)], readouts[readout]),
+            **stat(levels[(modality, gene)], readouts[readout]),
         }
         for modality, gene in levels.columns
         for readout in readouts.columns
@@ -235,12 +309,17 @@ def correlation_summary(tables: dict | None = None) -> dict:
     levels = receptor_levels(tables, samples)
     baseline = baseline_perbb2(tables, samples)
     responses = egf_responses(tables, samples)
-    readouts = pd.concat([baseline[["baseline pERBB2"]], responses], axis=1)
+    # Correlations use measured baselines only. The KNN-imputed values (14 lines,
+    # among them the line with the most ERBB2 protein) are borrowed from
+    # neighbours in the other markers, not measured, so they would dilute any
+    # receptor-to-phospho relation.
+    measured_baseline = baseline["baseline pERBB2"].where(baseline["measured"])
+    readouts = pd.concat([measured_baseline, responses], axis=1)
 
     baseline_rows = []
     for subset, mask in (
-        ("all cell lines, encoder baseline", pd.Series(True, samples)),
         ("measured baseline only", baseline["measured"]),
+        ("all cell lines, encoder baseline", pd.Series(True, samples)),
         (
             "training cell lines (split 'all')",
             pd.Series([s not in test_samples for s in samples], samples),
@@ -292,6 +371,10 @@ def correlation_summary(tables: dict | None = None) -> dict:
         "readouts": readouts,
         "baseline_correlations": pd.DataFrame(baseline_rows),
         "readout_correlations": correlation_table(levels, readouts),
+        "readout_correlations_given_panel_factor": correlation_table(
+            levels, readouts, covariate=panel_factor(tables, samples)[0]
+        ),
+        "panel_factor": panel_factor(tables, samples),
         "transcript_vs_protein": transcript_vs_protein,
         "partial_given_egfr_transcript": partial_given_egfr_tx,
     }
@@ -300,6 +383,90 @@ def correlation_summary(tables: dict | None = None) -> dict:
 # ---------------------------------------------------------------------------
 # 2. Random-forest importance, as in select_features.py
 # ---------------------------------------------------------------------------
+
+
+RECEPTOR_SETS = {
+    "EGFR (tx + protein)": [
+        ("transcriptomics", "EGFR"),
+        ("proteomics", "EGFR"),
+    ],
+    "ERBB2 (tx + protein)": [
+        ("transcriptomics", "ERBB2"),
+        ("proteomics", "ERBB2"),
+    ],
+    "ERBB2 protein": [("proteomics", "ERBB2")],
+    "ERBB3 (tx + protein)": [
+        ("transcriptomics", "ERBB3"),
+        ("proteomics", "ERBB3"),
+    ],
+}
+
+
+def _cv_r2(y: np.ndarray, X: np.ndarray, seeds=None) -> float:
+    """Out-of-fold R^2 of ridge regression, averaged over fold assignments."""
+    scores = []
+    for seed in range(5) if seeds is None else seeds:
+        pred = np.empty_like(y)
+        for train, test in KFold(10, shuffle=True, random_state=seed).split(X):
+            model = make_pipeline(
+                SimpleImputer(),
+                StandardScaler(),
+                RidgeCV(alphas=np.logspace(-1, 5, 19)),
+            )
+            model.fit(X[train], y[train])
+            pred[test] = model.predict(X[test])
+        scores.append(
+            1 - ((y - pred) ** 2).sum() / ((y - y.mean()) ** 2).sum()
+        )
+    return float(np.mean(scores))
+
+
+def receptor_level_cv(
+    corr: dict, n_permutations: int = 1000, seed: int = 0
+) -> pd.DataFrame:
+    """Out-of-fold R^2 of receptor levels for each readout, with a permutation P.
+
+    Ridge regression, 10-fold cross-validation averaged over five fold
+    assignments; the null refits on permuted readouts with one assignment.
+    Baseline p-ERBB2 (measured lines only) is scored raw and with the
+    panel-wide factor regressed out, so a receptor that tracks only the
+    ERBB2-specific part shows up. Missing receptor levels are mean-imputed
+    inside each training fold.
+    """
+    levels, readouts = corr["levels"], corr["readouts"]
+    factor = corr["panel_factor"][0].reindex(readouts.index)
+    base = readouts["baseline pERBB2"]
+    has_base = base.notna()
+    fit = np.polyfit(factor[has_base], base[has_base], 1)
+    targets = {
+        "baseline pERBB2": base,
+        "baseline pERBB2 | panel factor": base - np.polyval(fit, factor),
+        **{c: readouts[c] for c in readouts.columns if c != "baseline pERBB2"},
+    }
+    rng = np.random.default_rng(seed)
+    rows = []
+    for target, y in targets.items():
+        ok = y.notna()
+        yv = y[ok].to_numpy(float)
+        for name, cols in RECEPTOR_SETS.items():
+            X = levels.loc[ok, cols].to_numpy(float)
+            r2 = _cv_r2(yv, X)
+            null = np.array(
+                [
+                    _cv_r2(rng.permutation(yv), X, seeds=[0])
+                    for _ in range(n_permutations)
+                ]
+            )
+            rows.append(
+                {
+                    "readout": target,
+                    "receptor levels": name,
+                    "n": int(ok.sum()),
+                    "cv_r2": r2,
+                    "p": (1 + (null >= r2).sum()) / (1 + n_permutations),
+                }
+            )
+    return pd.DataFrame(rows)
 
 
 def get_hvg(input_df: pd.DataFrame, top_n: int = 500) -> pd.DataFrame:

@@ -14,8 +14,8 @@ involving the DMM:
 3. The two filters that keep ligands out of every data-driven analysis in the
    paper: the median-expression cutoff of Fig. 3F and the variance cutoff of
    the 501-gene highly-variable set.
-4. Whether basal p-ERBB2 can be predicted out of sample from ligand and
-   sheddase expression at all, with measured basal markers as a reference and
+4. Whether baseline p-ERBB2 can be predicted out of sample from ligand and
+   sheddase expression at all, with measured baseline markers as a reference and
    the Fig. 3F transcript list as a selection-biased upper bound.
 
 Ligand levels are the values mechanistic integration rescales by, read from the
@@ -48,10 +48,12 @@ from receptor_evidence import (  # noqa: E402,F401
     egf_responses,
     load_petab_tables,
     load_rf_importances,
+    panel_factor,
     rf_inputs,
 )
 
 from common import evaluations_dir, features_dir  # noqa: E402
+from dmm.feature_selection import load_data  # noqa: E402
 
 # Ligands of the ERBB system. The first five are the ones Fig. 5A integrates.
 INTEGRATED = ("BTC", "EREG", "NRG1", "NRG2", "TGFA")
@@ -131,10 +133,17 @@ def expressed(levels: pd.DataFrame, tol: float = 1e-3) -> pd.DataFrame:
 
 
 def readouts(tables: dict, samples: list[str]) -> pd.DataFrame:
-    """Baseline p-ERBB2 and the EGF-induced response of each model observable."""
+    """Baseline p-ERBB2 and the EGF-induced response of each model observable.
+
+    Baseline p-ERBB2 is blanked where it was KNN-imputed (14 of 63 lines): those
+    values are borrowed from neighbouring lines in the other markers, so a
+    correlation with them is not evidence about this line. The covariates are
+    left imputed, because that is what the model is actually given.
+    """
+    base = baseline_perbb2(tables, samples)
     out = pd.concat(
         [
-            baseline_perbb2(tables, samples)[["baseline pERBB2"]],
+            base["baseline pERBB2"].where(base["measured"]),
             egf_responses(tables, samples),
         ],
         axis=1,
@@ -142,12 +151,14 @@ def readouts(tables: dict, samples: list[str]) -> pd.DataFrame:
     return out[list(RESPONSE_LABELS)]
 
 
-def _feature_file(context: str, features: str, split: str = "all") -> Path:
+def _feature_file(
+    context: str, features: str, split: str = "all", dataset: str = "train"
+) -> Path:
     return (
         features_dir
         / MODEL
         / DATA
-        / "train"
+        / dataset
         / f"{context}__{split}__{features}.csv"
     )
 
@@ -156,20 +167,31 @@ def encoder_inputs(
     context: str = ENCODER_CONTEXT,
     features: str = ENCODER_FEATURES,
     split: str = "all",
+    dataset: str = "train",
 ) -> pd.DataFrame:
     """The features the DMM encoder is given, as written by ``select_features.py``.
 
-    For the Fig. 4/5 models this is the basal CyTOF panel reduced to eight
+    For the Fig. 4/5 models this is the baseline CyTOF panel reduced to eight
     markers, p-ERBB2 (``p.HER2``) among them.
     """
-    return pd.read_csv(_feature_file(context, features, split), index_col=0)
+    return pd.read_csv(
+        _feature_file(context, features, split, dataset), index_col=0
+    )
 
 
 def model_covariates(
-    tables: dict, samples: list[str], split: str = "all"
+    tables: dict,
+    samples: list[str],
+    split: str = "all",
+    drop: tuple[str, ...] = (),
 ) -> pd.DataFrame:
-    """Everything the baseline model knows: encoder inputs + integrated EGFR transcript."""
-    inputs = encoder_inputs(split=split)
+    """Everything the baseline model knows: encoder inputs + integrated EGFR transcript.
+
+    ``drop`` leaves out encoder features by name. Dropping ``p.HER2`` gives the
+    covariate set that still asks whether a ligand tracks baseline p-ERBB2,
+    rather than partialling that readout on itself.
+    """
+    inputs = encoder_inputs(split=split).drop(columns=list(drop))
     egfr = transcript_levels(tables, samples, ("EGFR",))
     return pd.concat([inputs, egfr.reindex(inputs.index)], axis=1)
 
@@ -218,6 +240,29 @@ STATISTICS = {
 }
 
 
+def self_adjusted(
+    targets: pd.DataFrame,
+    covariates: pd.DataFrame | None,
+    threshold: float = 0.95,
+) -> set:
+    """Readouts a covariate already stands for, which cannot be partialled.
+
+    ``baseline pERBB2`` is the encoder's own ``p.HER2`` feature (r = 0.995), so
+    partialling it on the model's inputs removes the association by
+    construction rather than testing it.
+    """
+    if covariates is None:
+        return set()
+    out = set()
+    for readout in targets.columns:
+        d = pd.concat([targets[readout], covariates], axis=1).dropna()
+        if len(d) > 3:
+            r = d.corr().iloc[0, 1:].abs()
+            if (r > threshold).any():
+                out.add(readout)
+    return out
+
+
 def statistics_table(
     levels: pd.DataFrame,
     targets: pd.DataFrame,
@@ -229,12 +274,15 @@ def statistics_table(
 ) -> pd.DataFrame:
     """Each gene against each readout, by all three statistics.
 
-    ``small`` marks cells where a group is too small to interpret; ``q`` is the
+    ``small`` marks cells that carry no information: a group too small to
+    interpret, the reference gene when it is itself a covariate, or a readout a
+    covariate already stands for (see ``self_adjusted``). ``q`` is the
     Benjamini-Hochberg value over the interpretable cells of one statistic,
     excluding the reference gene. With ``covariates``, the reference gene is
     left out because it is itself among them.
     """
     on = expressed(levels)
+    blanked = self_adjusted(targets, covariates)
     rows = []
     for kind in STATISTICS:
         for gene in (reference, *genes):
@@ -254,7 +302,9 @@ def statistics_table(
                 else:
                     x, mask = levels[gene], keep & on[gene]
                     small = (on[gene] & ok).sum() < min_expressing
-                blank = covariates is not None and gene == reference
+                blank = covariates is not None and (
+                    gene == reference or readout in blanked
+                )
                 if blank or small:
                     r = p = np.nan
                     n = 0
@@ -422,7 +472,7 @@ def fig3f_transcripts(
 
 
 # ---------------------------------------------------------------------------
-# 4. Can basal p-ERBB2 be predicted from expression at all?
+# 4. Can baseline p-ERBB2 be predicted from expression at all?
 # ---------------------------------------------------------------------------
 
 
@@ -464,111 +514,263 @@ def _cv_r2(y: np.ndarray, X=None, pool=None, k: int = 20, seeds=None) -> float:
     return float(np.mean(scores))
 
 
-def recovery_cv(
-    tables: dict,
-    samples: list[str],
-    n_permutations: int = 100,
-    recompute: bool = False,
-    seed: int = 0,
-) -> pd.DataFrame:
-    """How well each kind of measurement predicts basal p-ERBB2 out of sample.
+def _apparent_r2(y: np.ndarray, X=None, pool=None, k: int = 20, **_) -> float:
+    """R^2 of the same model fitted and scored on all cell lines.
 
-    Target and predictors are restricted to the training cell lines, since the
-    encoder's feature files are written for them.
+    The counterpart of ``_cv_r2``: same pipeline, same in-sample feature
+    selection when ``pool`` is given, but nothing held out. The gap between the
+    two is what a selected predictor set buys in fit and loses out of sample.
     """
-    cache = CACHE_DIR / "recovery_cv.parquet"
-    if cache.is_file() and not recompute:
-        return pd.read_parquet(cache)
+    if X is None:
+        yc = y - y.mean()
+        pc = pool - pool.mean(0)
+        r = (pc * yc[:, None]).sum(0) / (
+            np.sqrt((pc**2).sum(0)) * np.sqrt((yc**2).sum()) + 1e-12
+        )
+        X = pool[:, np.argsort(-np.abs(r))[:k]]
+    model = make_pipeline(
+        SimpleImputer(),
+        StandardScaler(),
+        RidgeCV(alphas=np.logspace(-1, 5, 19)),
+    )
+    model.fit(X, y)
+    pred = model.predict(X)
+    return float(1 - ((y - pred) ** 2).sum() / ((y - y.mean()) ** 2).sum())
 
-    panel = encoder_inputs(features=FULL_PANEL_FEATURES)
-    all_tx, _ = rf_inputs(tables, "all", "transcriptomics")
-    index = all_tx.index.intersection(panel.index)
-    panel, all_tx = panel.loc[index], all_tx.loc[index]
-    tx = transcript_levels(tables, samples, LIGANDS + SHEDDASES).loc[index]
+
+def _select_in_fold(y: np.ndarray, pool: np.ndarray, k: int) -> np.ndarray:
+    """Indices of the ``k`` transcripts most correlated with ``y`` in this fold."""
+    yc = y - y.mean()
+    pc = pool - pool.mean(0)
+    r = (pc * yc[:, None]).sum(0) / (
+        np.sqrt((pc**2).sum(0)) * np.sqrt((yc**2).sum()) + 1e-12
+    )
+    return np.argsort(-np.abs(r))[:k]
+
+
+def _ridge():
+    return make_pipeline(
+        SimpleImputer(),
+        StandardScaler(),
+        RidgeCV(alphas=np.logspace(-1, 5, 19)),
+    )
+
+
+def _r2(y: np.ndarray, pred: np.ndarray, centre: float) -> float:
+    """R^2 against the training mean, so train and held-out use one baseline."""
+    return float(1 - ((y - pred) ** 2).sum() / ((y - centre) ** 2).sum())
+
+
+def _fit_scores(
+    y: np.ndarray,
+    X=None,
+    X_test=None,
+    pool=None,
+    pool_test=None,
+    y_test=None,
+    k: int = 20,
+) -> tuple[float, float]:
+    """R^2 on the lines fitted and on the held-out lines, from one fit."""
+    if X is None:
+        sel = _select_in_fold(y, pool, k)
+        X, X_test = pool[:, sel], pool_test[:, sel]
+    model = _ridge()
+    model.fit(X, y)
+    fit = _r2(y, model.predict(X), y.mean())
+    test = (
+        _r2(y_test, model.predict(X_test), y.mean())
+        if y_test is not None and len(y_test)
+        else np.nan
+    )
+    return fit, test
+
+
+TARGETS = {
+    "raw": "baseline p-ERBB2",
+    "erbb2": "p-ERBB2 beyond the panel factor",
+    "factor": "the panel-wide factor",
+}
+
+
+def recovery_target(
+    tables: dict, samples: list[str], target: str = "raw"
+) -> pd.Series:
+    """Baseline p-ERBB2, the part of it the panel factor does not explain, or the factor."""
+    if target not in TARGETS:
+        raise ValueError(f"target must be one of {sorted(TARGETS)}")
+    cytof, *_ = load_data(
+        contextualization=ENCODER_CONTEXT,
+        samples=samples,
+        features=None,
+        **tables,
+    )
+    y = cytof[PERBB2]
+    factor, *_ = panel_factor(tables, samples)
+    factor = factor.reindex(y.index)
+    if target == "factor":
+        # the panel composite, defined for every line: only 1 of its 37 markers
+        # is ever imputed, so it is not restricted the way p-ERBB2 is
+        return factor
+    # the two p-ERBB2 targets keep the measured lines only
+    measured = (
+        baseline_perbb2(tables, samples)["measured"]
+        .reindex(y.index)
+        .fillna(False)
+    )
+    y = y.where(measured)
+    if target == "raw":
+        return y
+    fit = np.polyfit(factor[measured], y[measured], 1)
+    return y - np.polyval(fit, factor)
+
+
+def recovery_sets(
+    tables: dict, samples: list[str], target: str = "raw"
+) -> tuple:
+    """Target and predictor sets for every cell line, with the split marked.
+
+    One preprocessing path for all three numbers the figure reports: the fit on
+    the training lines, the cross-validated value within them, and the score on
+    the cell lines held out of training. Values come from ``load_data`` over all
+    cell lines, so the held-out lines are built exactly like the training ones;
+    imputation and scaling are fitted inside the model pipeline. Cell lines
+    whose target is missing are dropped, which for the two p-ERBB2 targets means
+    the lines whose baseline was KNN-imputed.
+    """
+    cytof, *_ = load_data(
+        contextualization=ENCODER_CONTEXT,
+        samples=samples,
+        features=None,
+        **tables,
+    )
+    tx_all, *_ = load_data(
+        contextualization="transcriptomics",
+        samples=samples,
+        features=None,
+        **tables,
+    )
+    tx_all = tx_all.dropna(axis=1, how="all")
+    train = encoder_inputs().index
+    test = encoder_inputs(dataset="val").index.difference(train)
+
+    panel = encoder_inputs(features=FULL_PANEL_FEATURES).columns
+    observables = [PERBB2, "p.MEK", "p.ERK", "p.p90RSK"]
+    measured = [
+        c for c in panel if c not in observables and c in cytof.columns
+    ]
+
+    y = recovery_target(tables, samples, target)
+    tx = transcript_levels(tables, samples, LIGANDS + SHEDDASES)
     protein = transcript_levels(
         tables, samples, PROTEIN_SHEDDASES, modality="proteomics"
-    ).reindex(index)
-    y = panel[PERBB2].to_numpy()
-    observables = [PERBB2, "p.MEK", "p.ERK", "p.p90RSK"]
-    rest = [c for c in panel.columns if c not in observables]
-    hvg = all_tx.columns[all_tx.var().rank(ascending=False) <= N_HVG]
+    )
     products = pd.DataFrame(
         {
-            f"{a}x{b}": (tx[a] - tx[a].mean()) * (tx[b] - tx[b].mean())
+            f"{a}x{b}": (tx[a] - tx.loc[train, a].mean())
+            * (tx[b] - tx.loc[train, b].mean())
             for a, b in PAIRS
         },
-        index=index,
+        index=tx.index,
     )
-    top3f = [g for g in fig3f_transcripts() if g in all_tx.columns]
+    hvg = tx_all.columns[
+        tx_all.loc[train].var().rank(ascending=False) <= N_HVG
+    ]
+    top3f = [g for g in fig3f_transcripts() if g in tx_all.columns]
+
+    # Predictor sets are built on the full training set, so they are identical
+    # for all three targets; only the rows that can be fitted differ.
+    train = train[y.reindex(train).notna()]
+    test = test[y.reindex(test).notna()]
 
     sets = [
-        (
-            "ligands (11 tx)",
-            "expression",
-            {"X": tx[list(LIGANDS)].to_numpy(float)},
-        ),
-        (
-            "sheddases (7 tx)",
-            "expression",
-            {"X": tx[list(SHEDDASES)].to_numpy(float)},
-        ),
-        (
-            "sheddases (4 protein)",
-            "expression",
-            {"X": protein.to_numpy(float)},
-        ),
+        ("BTC transcript alone", "expression", tx[["BTC"]], None),
+        ("ligands (11 tx)", "expression", tx[list(LIGANDS)], None),
+        ("sheddases (7 tx)", "expression", tx[list(SHEDDASES)], None),
+        ("sheddases (4 protein)", "expression", protein, None),
         (
             "ligands + sheddases",
             "expression",
-            {"X": tx[list(LIGANDS + SHEDDASES)].to_numpy(float)},
+            tx[list(LIGANDS + SHEDDASES)],
+            None,
         ),
         (
             "+ ligand x sheddase",
             "expression",
-            {
-                "X": pd.concat(
-                    [tx[list(LIGANDS + SHEDDASES)], products], axis=1
-                ).to_numpy(float)
-            },
+            pd.concat([tx[list(LIGANDS + SHEDDASES)], products], axis=1),
+            None,
         ),
-        (f"{N_HVG} HVG", "expression", {"X": all_tx[hvg].to_numpy(float)}),
+        (f"{N_HVG} HVG", "expression", tx_all[hvg], None),
         (
-            f"all {all_tx.shape[1]:,} transcripts",
+            f"all {tx_all.shape[1]:,} transcripts",
             "expression",
-            {"X": all_tx.to_numpy(float)},
+            tx_all,
+            None,
         ),
+        ("Fig. 3F top 20, selected here", "selected", tx_all[top3f], None),
+        ("top 20 chosen in fold", "expression", None, tx_all[hvg]),
         (
-            "Fig. 3F top 20, selected here",
-            "selected",
-            {"X": all_tx[top3f].to_numpy(float)},
-        ),
-        (
-            "top 20 chosen in fold",
-            "expression",
-            {"X": None, "pool": all_tx[hvg].to_numpy(float)},
-        ),
-        (
-            f"measured basal markers ({len(rest)})",
+            f"measured baseline markers ({len(measured)})",
             "measured",
-            {"X": panel[rest].to_numpy(float)},
+            cytof[measured],
+            None,
         ),
     ]
+    return y, train, test, sets
+
+
+def recovery_cv(
+    tables: dict,
+    samples: list[str],
+    n_permutations: int = 1000,
+    recompute: bool = False,
+    seed: int = 0,
+    target: str = "raw",
+) -> pd.DataFrame:
+    """How well each kind of measurement predicts baseline p-ERBB2.
+
+    ``r2_train`` scores the lines the model was fitted to, ``r2`` is out of fold
+    within them (with a permutation p-value), and ``r2_test`` scores the cell
+    lines held out of training -- only five of them, so that column is a sanity
+    check on the cross-validated value, not a precise estimate.
+    """
+    cache = CACHE_DIR / f"recovery_cv_{target}.parquet"
+    if cache.is_file() and not recompute:
+        return pd.read_parquet(cache)
+
+    y, train, test, sets = recovery_sets(tables, samples, target=target)
+    y_train = y.loc[train].to_numpy()
+    y_test = y.loc[test].to_numpy()
     rng = np.random.default_rng(seed)
     rows = []
-    for name, kind, kwargs in sets:
-        r2 = _cv_r2(y, **kwargs)
+    for name, kind, X, pool in sets:
+        frames = {}
+        if X is not None:
+            frames["X"] = X.reindex(train).to_numpy(float)
+            frames["X_test"] = X.reindex(test).to_numpy(float)
+        if pool is not None:
+            frames["pool"] = pool.reindex(train).to_numpy(float)
+            frames["pool_test"] = pool.reindex(test).to_numpy(float)
+        cv_kwargs = {
+            k: v for k, v in frames.items() if not k.endswith("_test")
+        }
+        r2 = _cv_r2(y_train, **cv_kwargs)
+        fit, r2_test = _fit_scores(y_train, y_test=y_test, **frames)
         null = [
-            _cv_r2(rng.permutation(y), seeds=(0,), **kwargs)
+            _cv_r2(rng.permutation(y_train), seeds=(0,), **cv_kwargs)
             for _ in range(n_permutations)
         ]
         rows.append(
             {
                 "set": name,
                 "kind": kind,
+                "target": target,
+                "r2_train": fit,
                 "r2": r2,
+                "r2_test": r2_test,
                 "p": (1 + sum(v >= r2 for v in null)) / (n_permutations + 1),
                 "null_95": float(np.percentile(null, 95)),
-                "n": len(index),
+                "n": len(train),
+                "n_test": len(test),
             }
         )
     table = pd.DataFrame(rows)
