@@ -245,7 +245,7 @@ def get_embedding_and_params_df(
                             jnp.array(input_features), jr.PRNGKey(0)
                         )
                         + dmm_model.kin_params_combiner.learned_global_kin_params[
-                            : len(dmm_model.parameter_deviation_names)
+                            dmm_model.median_index_of_deviations
                         ]
                     ).T,
                 )

@@ -62,10 +62,16 @@ class DeepMechanisticModel(TwoHeadedDeepAutoencoder):
         # n_deviations = number of cell-line-specific parameters (per cell-line = sample)
         # these kinetic parameters are the targets of the inflater module (previously model_inputs)
 
+        # Kinetic parameters with a per-line deviation, ordered as in the
+        #  deviation block of each sample (DEV_{name}__{sample}). Not every
+        #  MED_ parameter has one: the weights of inputs integrated from data
+        #  (ligand transcripts, mutations) are shared by all cell lines.
         self.parameter_deviation_names = tuple(
-            name.replace(MEDIAN_FEATURE_PREFIX, "")
-            for name in pypesto_problem.x_names
-            if name.startswith(MEDIAN_FEATURE_PREFIX)
+            dict.fromkeys(
+                name[len(MODEL_FEATURE_PREFIX) :].rsplit("__", 1)[0]
+                for name in pypesto_problem.x_names
+                if name.startswith(MODEL_FEATURE_PREFIX)
+            )
         )
         self.parameter_median_names = tuple(
             name.replace(MEDIAN_FEATURE_PREFIX, "")
@@ -90,15 +96,13 @@ class DeepMechanisticModel(TwoHeadedDeepAutoencoder):
         # check roundtrip with flattening
         assert (par_array.flatten() == par_vector).all()
 
-        # check that the median pars follow order in inflated_specific_kin_params
-        assert (
-            np.array(pypesto_problem.x_names[:n_deviations])
-            == np.array(
-                np.vectorize(lambda x: MEDIAN_FEATURE_PREFIX + x)(
-                    self.parameter_deviation_names
-                )
-            )
-        ).all()
+        # check that every deviation has its median among the global parameters
+        #  (the global parameters are matched to deviations by name, see
+        #  median_index_of_deviations)
+        assert all(
+            MEDIAN_FEATURE_PREFIX + name in pypesto_problem.x_names[:n_medians]
+            for name in self.parameter_deviation_names
+        )
 
         # Generate layer_sizes for whole modules (input, hidden, output)
         if not conf.multiheaded:
@@ -186,6 +190,21 @@ class DeepMechanisticModel(TwoHeadedDeepAutoencoder):
             key=key,
             activation_fn_name=conf.activation_fn_name,
             multiheaded=conf.multiheaded,
+        )
+
+    @property
+    def median_index_of_deviations(self) -> np.ndarray:
+        """Position of each deviation's median among the global parameters
+
+        The global parameters also hold medians without a deviation (shared
+        weights of integrated inputs) and observable parameters, so the
+        medians of the deviations are not simply the first ones.
+        """
+        return np.array(
+            [
+                self.parameter_median_names.index(name)
+                for name in self.parameter_deviation_names
+            ]
         )
 
     def inflate_params(self, x, key):
