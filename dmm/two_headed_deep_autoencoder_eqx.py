@@ -54,11 +54,6 @@ class TwoHeadedDeepAutoencoder(eqx.Module):
         reconstruct: bool,
         multiheaded: bool,
     ):
-        if inflater_params.layer_sizes[0] > inflater_params.layer_sizes[1]:
-            raise ValueError(
-                "Latent space size cannot be larger than output/kinetic parameters feature space size!"
-            )
-
         self.multiheaded = multiheaded
 
         # Split random key

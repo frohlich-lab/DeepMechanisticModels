@@ -2,15 +2,19 @@ import logging
 from pathlib import Path
 from typing import Tuple
 
-import amici
-import amici.petab.conditions
-import amici.pysb_import
 import pandas as pd
+import petab.v1 as petab
 import pypesto.objective
 import pypesto.objective.jax
 import pysb
 import pysb.export
+from amici.sim.sundials import (
+    SteadyStateComputationMode,
+    SteadyStateSensitivityMode,
+)
+from petab.v2.core import Change, Condition, Experiment, ExperimentPeriod
 
+from dmm.experiments import Experiments, apply_experiment_periods
 from dmm.mechanistic_model import MechanisticModel
 from dmm.problem import ParameterBounds, Problem
 from dmm.training_helper_funcs import Chi2Objective
@@ -32,6 +36,13 @@ BOUNDS = ParameterBounds(
     bact=(-5, 3, "log10"),  # [1]
 )
 
+#: Start of the pre-treatment: inhibitors are added 15 min before the cells
+#: are stimulated at t = 0. Time courses without inhibitor get the same
+#: 15 min with nothing added.
+PRETREATMENT_START = -15.0
+#: Condition parameters that are switched on only at stimulation (t = 0).
+STIMULI = ("EGF_0", "serum_0")
+
 
 class CytofProblem(Problem):
     @property
@@ -52,13 +63,13 @@ class CytofProblem(Problem):
         return model
 
     def apply_solver_settings(self, solver):
-        solver.setMaxSteps(int(2e4))
-        solver.setNewtonMaxSteps(int(100))
-        solver.setAbsoluteTolerance(1e-10)
-        solver.setRelativeTolerance(1e-10)
-        solver.setAbsoluteToleranceSteadyState(1e-6)
-        solver.setRelativeToleranceSteadyState(1e-6)
-        solver.setNewtonStepSteadyStateCheck(True)
+        solver.set_max_steps(int(2e4))
+        solver.set_newton_max_steps(int(100))
+        solver.set_absolute_tolerance(1e-10)
+        solver.set_relative_tolerance(1e-10)
+        solver.set_absolute_tolerance_steady_state(1e-6)
+        solver.set_relative_tolerance_steady_state(1e-6)
+        solver.set_newton_step_steady_state_check(True)
 
     def apply_objective_settings(self, objective, n_threads: int = 1):
         amiobjective = None
@@ -100,38 +111,82 @@ class CytofProblem(Problem):
         amiobjective.guess_steadystate = False
         amiobjective.n_threads = n_threads
         self.apply_solver_settings(amiobjective.amici_solver)
-        amiobjective.amici_model.setSteadyStateSensitivityMode(
-            amici.SteadyStateSensitivityMode.newtonOnly
+        amiobjective.amici_model.set_steady_state_sensitivity_mode(
+            SteadyStateSensitivityMode.newtonOnly
         )
-        amiobjective.amici_model.setSteadyStateComputationMode(
-            amici.SteadyStateComputationMode.integrationOnly
+        amiobjective.amici_model.set_steady_state_computation_mode(
+            SteadyStateComputationMode.integrationOnly
         )
 
+        if amiobjective.amici_object_builder is None:
+            raise ValueError(
+                "The objective has no PEtab problem to take experiments from."
+            )
         for e in amiobjective.edatas:
-            # we do not want to reinitialize EGFR (or really anything else)
-            e.reinitializeFixedParameterInitialStates = False
-            fp = list(e.fixedParameters)
-            if (
-                "__" in e.id.split("+")[0]
-                and e.id.split("+")[0].split("__")[1] != "full"
-            ):  # perturbation conditions only
-                if "EGF_0" in amiobjective.amici_model.getFixedParameterIds():
-                    fp[
-                        amiobjective.amici_model.getFixedParameterIds().index(
-                            "EGF_0"
-                        )
-                    ] = 0
-                if (
-                    "serum_0"
-                    in amiobjective.amici_model.getFixedParameterIds()
-                ):
-                    fp[
-                        amiobjective.amici_model.getFixedParameterIds().index(
-                            "serum_0"
-                        )
-                    ] = 0
-                e.fixedParametersPresimulation = tuple(fp)
-                e.t_presim = 15
+            # Conditions change parameters; they do not reset states
+            # (as in PEtab v2). In particular, the *_eq fixed parameters must
+            # not reinitialize the species after preequilibration.
+            e.reinitialize_fixed_parameter_initial_states = False
+        apply_experiment_periods(
+            amiobjective.edatas,
+            self.experiments(amiobjective.amici_object_builder.petab_problem),
+            amiobjective.amici_model,
+        )
+
+    def experiments(self, petab_problem: petab.Problem) -> Experiments:
+        """PEtab v2 experiments with the 15-min pre-treatment.
+
+        Every time course in which EGF is added at t = 0 starts with a
+        pre-treatment period at ``PRETREATMENT_START``. It applies the
+        changes of the time course's condition except the stimuli: the
+        inhibitor, if there is one. The stimuli follow at t = 0.
+        """
+        experiments = super().experiments(petab_problem)
+        conditions = petab_problem.condition_df
+        if "EGF_0" not in conditions.columns:
+            return experiments
+
+        pretreated, pretreatment_conditions = [], {}
+        for experiment in experiments.experiments:
+            if not experiment.has_preequilibration:
+                pretreated.append(experiment)
+                continue
+            preeq, main = experiment.sorted_periods
+            (preeq_id,) = preeq.condition_ids
+            (main_id,) = main.condition_ids
+            before, after = conditions.loc[preeq_id], conditions.loc[main_id]
+            if after["EGF_0"] == before["EGF_0"]:
+                pretreated.append(experiment)
+                continue
+
+            changes = [
+                Change(target_id=target, target_value=after[target])
+                for target in conditions.columns
+                if target not in STIMULI
+                and after[target] != before[target]
+                and not (pd.isna(after[target]) and pd.isna(before[target]))
+            ]
+            condition_ids = []
+            if changes:
+                condition_id = f"{main_id}__pretreatment"
+                pretreatment_conditions[condition_id] = Condition(
+                    id=condition_id, changes=changes
+                )
+                condition_ids = [condition_id]
+            pretreated.append(
+                Experiment(
+                    id=experiment.id,
+                    periods=[
+                        preeq,
+                        ExperimentPeriod(
+                            time=PRETREATMENT_START,
+                            condition_ids=condition_ids,
+                        ),
+                        main,
+                    ],
+                )
+            )
+        return Experiments(pretreated, pretreatment_conditions)
 
     @staticmethod
     def load_preprocess_petab_tables(

@@ -3,9 +3,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Tuple
 
-import amici
+import amici.sim.sundials
+import petab.v1 as petab
 import pypesto
 import pysb
+
+from dmm.experiments import Experiments, experiments_from_measurements
 
 
 @dataclass
@@ -37,7 +40,7 @@ class Problem(object):
         ...
 
     @abstractmethod
-    def apply_solver_settings(self, solver: amici.AmiciSolver):
+    def apply_solver_settings(self, solver: amici.sim.sundials.AmiciSolver):
         ...
 
     @abstractmethod
@@ -45,6 +48,14 @@ class Problem(object):
         self, objective: pypesto.ObjectiveBase, n_threads: int = 1
     ):
         ...
+
+    def experiments(self, petab_problem: petab.Problem) -> Experiments:
+        """The problem's PEtab v2 experiments.
+
+        By default, every simulation condition preequilibrates in its
+        measurements' preequilibration condition and starts at ``t = 0``.
+        """
+        return experiments_from_measurements(petab_problem.measurement_df)
 
     @property
     @abstractmethod

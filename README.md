@@ -129,21 +129,17 @@ python3 -m venv venv
 PEtab lint rejects the Arrow-backed string dtype and both pretraining steps
 fail. See the notes at the top of `requirements.txt`.
 
-The paper's results were computed with Snakemake 7 on Python 3.10; the
-workflow also works with current Snakemake releases. Snakemake 7 does not
-run on Python 3.12 or later, and needs `pulp<2.8`. Only
-`estimationCluster.sh` depends on Snakemake 7, through its `--slurm` flag
-(Snakemake 8 and later use `--executor slurm`).
+The workflow needs Snakemake 9 (and, on SLURM, `snakemake-executor-plugin-slurm`,
+both in `requirements.txt`). Every job runs in the conda environment
+`envs/dmm.yaml` — Python 3.13, AMICI 1.3, PEtab, pyPESTO, PySB with BioNetGen
+and the JAX stack — which Snakemake builds on first use when run with
+`--software-deployment-method conda`. That needs conda 24.7.1 or later on
+`PATH`, and a C/C++ toolchain is installed into the environment because AMICI
+compiles from source. Results computed before December 2026 used Snakemake 7
+and the Singularity image `docker://fabfroehlich/generic_parameter_estimation:main`
+(AMICI 0.34, PEtab 0.5, pyPESTO 0.5).
 
-Four prerequisites are not installable from `requirements.txt`:
-
-- **BioNetGen**, needed by pysb for network generation. Download it, then point
-  `BNGPATH` at the install directory (pysb only searches
-  `/usr/local/share/BioNetGen` and `PATH` by default):
-
-  ```
-  export BNGPATH=/path/to/BioNetGen-2.9.1
-  ```
+Three prerequisites are not installable from `requirements.txt`:
 
 - **R and the `limma` package**, used by `figures_paper/figure_3.ipynb`
   through rpy2:
@@ -167,12 +163,9 @@ Training logs to [Weights & Biases](https://wandb.ai) when `WANDB_MODE=online`
 `WANDB_API_KEY`. Set `WANDB_MODE=disabled` to run without one; nothing
 downstream reads the W&B logs.
 
-On a cluster, jobs can run in the Singularity image
-`docker://fabfroehlich/generic_parameter_estimation:main`
-(`--use-singularity`), which provides Python 3.13, the Python dependencies
-and BioNetGen 2.9.3; the host then only needs Snakemake. The figure
-notebooks always run outside the container, so the machine that runs them
-needs `requirements.txt` and R/limma.
+The figure notebooks and the download rules run in Snakemake's own Python, not
+in the conda environment, so the machine that runs them needs
+`requirements.txt` and R/limma.
 
 ### 3. Run it
 
@@ -183,7 +176,8 @@ sbatch estimationCluster.sh paper_results
 ```
 
 `estimationCluster.sh` takes a target and extra snakemake options, and runs
-up to 400 jobs at a time in the Singularity image; adapt the SLURM account,
+up to 400 jobs at a time in the conda environment (built once into a shared
+prefix, see the script); adapt the SLURM account,
 partition and e-mail for other clusters. Then generate the figures where R
 and the notebook dependencies are installed, after copying `eval/` there if
 needed:

@@ -8,8 +8,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import petab.v1 as petab
 import pypesto
-from amici import AMICI_SUCCESS
-from amici.petab.simulations import rdatas_to_simulation_df
+import wandb
+from amici.sim.sundials import AMICI_SUCCESS
+from amici.sim.sundials.petab.v1 import rdatas_to_simulation_df
 from jax.tree_util import tree_map
 from optax import (
     GradientTransformationExtraArgs,
@@ -25,8 +26,6 @@ from optax import (
 from pypesto.C import MODE_RES, RDATAS, ModeType
 from pypesto.objective.base import ResultDict
 from pypesto.objective.jax import JaxObjective
-
-import wandb
 
 from .config_options import Conf
 from .deepcomponent_eqx import DeepComponent

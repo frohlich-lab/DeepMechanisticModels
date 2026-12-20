@@ -1,0 +1,62 @@
+# Conda environment for every shell rule in the Snakefile (`conda: DMM_ENV`).
+# Replaces the docker://fabfroehlich/generic_parameter_estimation:main image.
+#
+# Conda supplies the interpreter and the build toolchain; everything else comes
+# from PyPI, because AMICI is only distributed there (as an sdist that compiles
+# on install).  The toolchain is needed twice: to build AMICI itself and, at run
+# time, to compile the mechanistic model (compile_model.py), which needs a
+# C++20 compiler (g++ >= 11).  AMICI bundles its own BLAS from scipy-openblas64,
+# a build requirement of the sdist, so no BLAS is listed here.
+#
+# Versions outside the AMICI/PEtab/pyPESTO/PySB group are pinned to those of the
+# image the pipeline ran in before, so the switch changes the mechanistic stack
+# and nothing else.
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.13
+  - pip
+  - c-compiler
+  - cxx-compiler
+  - binutils  # AMICI docs: fixes "CMAKE_AR-NOTFOUND" in conda builds
+  - cmake
+  - make
+  - perl  # runs BioNetGen (BNG2.pl), which PySB uses to generate the reaction network
+  - git   # pip installs pysb from a git commit, see below
+  - pip:
+      # Mechanistic model, PEtab and optimisation
+      - amici[petab,pysb]==1.3.0
+      - petab==0.11.0
+      - pypesto[amici,petab]==0.8.0
+      # PySB 1.17.0 on PyPI pins sympy<1.12, which AMICI 1.3.0 (sympy>=1.12.1)
+      # cannot satisfy; pysb's main branch lifts the pin.  The image used a
+      # pre-release branch build (1.16.0+34.g7472d12) for the same reason.
+      - pysb @ git+https://github.com/pysb/pysb@9fc6bcb118683ad851e0a4d5604abe646f77cae3
+      # BioNetGen for PySB (found via bionetgen.defaults.bng_path); bundles
+      # BNG 2.9.6 (the image had 2.9.3 in /usr/local/share/BioNetGen).
+      - bionetgen==0.8.8
+      - fides==0.7.8
+      - sympy==1.14.0
+      # Machine-learning component (as in the image)
+      - jax==0.6.2
+      - jaxlib==0.6.2
+      - jaxtyping==0.3.4
+      - equinox==0.13.0
+      - optax==0.2.5
+      - flax==0.10.7
+      - numpy==2.3.1
+      - scipy==1.16.0
+      - pandas==2.3.1  # < 3 is required, see requirements.txt
+      - scikit-learn==1.7.1
+      - h5py==3.15.1
+      # Data access, plotting, tracking, CLI (as in the image)
+      - synapseclient==4.9.0
+      - requests==2.32.5
+      - GitPython==3.1.45
+      - matplotlib==3.10.3
+      - seaborn==0.13.2
+      - plotnine==0.15.0
+      - wandb==0.23.1
+      - tqdm==4.67.1
+      - fire==0.7.0

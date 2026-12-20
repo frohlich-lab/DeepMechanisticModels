@@ -50,7 +50,11 @@ PAPER_FIGURES = (
     else [figure for figure in CONTEXTS_FEATURES_BY_FIGURE if figure != "default"]
 )
 
-singularity: "docker://fabfroehlich/generic_parameter_estimation:main"
+# Software environment of every shell rule (each one sets `conda: DMM_ENV`):
+# AMICI 1.x, PEtab, pyPESTO and the JAX stack, built by Snakemake from this file.
+# Run with --software-deployment-method conda (see estimationCluster.sh).  The
+# run: rules execute in the controller's own environment, as before.
+DMM_ENV = "envs/dmm.yaml"
 
 # Passed through to jobs when set. None is required: synapseclient falls
 # back to ~/.synapseConfig, W&B only needs a key with WANDB_MODE=online, and
@@ -75,6 +79,8 @@ rule load_data:
         runtime="60m",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script}'
 
@@ -99,6 +105,8 @@ rule process_data:
         runtime="1h",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -120,6 +128,8 @@ rule compile_mechanistic_model:
         runtime="1h",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -140,6 +150,8 @@ rule pretrain_per_sample:
         runtime="6h",
         nodes=1,
         threads=2
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -160,6 +172,8 @@ rule pretrain_average_model:
         runtime="24h",
         nodes=1,
         threads=2
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -181,6 +195,8 @@ rule select_features:
         runtime="10h",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -204,6 +220,8 @@ rule evaluate_references:
         runtime="1h",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
         f'--{arg}={{wildcards.{arg}}}'
@@ -226,6 +244,8 @@ rule estimate_parameters:
         runtime="24h",
         nodes=1,
         threads=2
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -253,6 +273,8 @@ rule evaluate_training:
         runtime="90min",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -292,6 +314,8 @@ rule evaluate_regressors:
         runtime="1h",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
         f'--{arg}={{wildcards.{arg}}}'
@@ -353,6 +377,8 @@ rule evaluate_all:
         mem="96GB",
         runtime="8h",
         nodes=1,
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
@@ -372,6 +398,8 @@ rule report_all:
         runtime="4h",
         nodes=1,
         threads=1
+    conda:
+        DMM_ENV
     shell:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'

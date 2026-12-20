@@ -4,7 +4,6 @@ from logging import ERROR
 from pathlib import Path
 
 import amici.logging
-import amici.petab.parameter_mapping
 import fides
 import fire
 import numpy as np
@@ -67,7 +66,7 @@ optimizer = FidesOptimizer(
         fides.Options.MAXITER: 200,
     }
 )
-amici.logging.get_logger("amici.swig_wrappers").setLevel(ERROR)
+amici.logging.get_logger("amici.sim.sundials._swig_wrappers").setLevel(ERROR)
 result = pretrain(
     pypesto_problem,
     50,

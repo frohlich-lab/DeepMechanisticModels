@@ -6,7 +6,7 @@ from pathlib import Path
 import fire
 import numpy as np
 import pandas as pd
-import petab
+import petab.v1 as petab
 from sklearn.model_selection import PredefinedSplit
 from sklearn.pipeline import Pipeline
 

@@ -84,7 +84,7 @@ pypesto_problem_train, pypesto_problem_test = (
 
 # Initialise W&B run and train
 init_wandb(model_train, conf, early_stopping_params)
-amici.logging.get_logger("amici.swig_wrappers").setLevel(ERROR)
+amici.logging.get_logger("amici.sim.sundials._swig_wrappers").setLevel(ERROR)
 train(
     model=model_train,
     problem_train=pypesto_problem_train,
