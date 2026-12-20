@@ -32,9 +32,6 @@ if [[ -z ${SYNAPSE_AUTH_TOKEN:-} && ! -f ~/.synapseConfig ]]; then
         "~/.synapseConfig (README.md, 'Data access')." >&2
     exit 1
 fi
-if [[ $target != figures && -z ${BNGPATH:-} ]]; then
-    echo "Warning: BNGPATH is unset; pysb needs BioNetGen unless jobs run in" \
-        "the Singularity image (README.md, 'Prerequisites')." >&2
-fi
-
-exec snakemake "$target" "$@"
+# Jobs run in the conda env envs/dmm.yaml (AMICI, PySB with BioNetGen, ...),
+# which Snakemake builds on first use; this needs conda >= 24.7.1 on PATH.
+exec snakemake "$target" --software-deployment-method conda "$@"

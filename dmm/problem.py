@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Tuple
 
-import amici
+import amici.sim.sundials
 import pypesto
 import pysb
 
@@ -37,7 +37,7 @@ class Problem(object):
         ...
 
     @abstractmethod
-    def apply_solver_settings(self, solver: amici.AmiciSolver):
+    def apply_solver_settings(self, solver: amici.sim.sundials.AmiciSolver):
         ...
 
     @abstractmethod

@@ -9,8 +9,8 @@
 #SBATCH --mail-type=ALL
 #SBATCH --mail-user=giacomo.fabrini@crick.ac.uk
 
-ml Python/3.10.8-GCCcore-12.2.0-bare
-ml Singularity/3.6.4
+ml purge
+ml Python/3.11.5-GCCcore-13.2.0
 
 source ./venv/bin/activate
 

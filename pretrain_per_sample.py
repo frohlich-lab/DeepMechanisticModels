@@ -4,7 +4,6 @@ from logging import ERROR
 from pathlib import Path
 
 import amici.logging
-import amici.petab.parameter_mapping
 import fides
 import fire
 import matplotlib.pyplot as plt
@@ -12,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pypesto
 import seaborn as sns
-from amici.petab import rdatas_to_simulation_df
+from amici.sim.sundials.petab.v1 import rdatas_to_simulation_df
 from pypesto.optimize import FidesOptimizer
 
 from common import (
@@ -53,7 +52,7 @@ def plot_sample_rates(x_full, problem, importer, sample, dir):
     )
     df = pd.concat(
         [
-            pd.DataFrame(data=r.w, columns=amici_model.getExpressionNames())
+            pd.DataFrame(data=r.w, columns=amici_model.get_expression_names())
             .assign(time=r.t)
             .assign(condition_id=r.id)
             for r in res["rdatas"]
@@ -154,7 +153,7 @@ optimizer = FidesOptimizer(
         fides.Options.MAXITER: 200,
     },
 )
-amici.logging.get_logger("amici.swig_wrappers").setLevel(ERROR)
+amici.logging.get_logger("amici.sim.sundials._swig_wrappers").setLevel(ERROR)
 result = pretrain(
     problem=pypesto_problem,
     startpoint_method=pypesto.startpoint.UniformStartpoints(

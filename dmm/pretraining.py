@@ -28,9 +28,12 @@ def generate_per_sample_pretraining_problems(
     """
     # construct problem based on petab for pypesto subproblem
     pp = importer.petab_problem
+    # PEtab requires 0/1 here; petab >= 0.11 rejects booleans in its lint.
     pp.parameter_df[petab.ESTIMATE] = [
-        not x.startswith(MODEL_FEATURE_PREFIX)
-        and pp.parameter_df[petab.ESTIMATE][x]
+        int(
+            not x.startswith(MODEL_FEATURE_PREFIX)
+            and pp.parameter_df[petab.ESTIMATE][x]
+        )
         for x in pp.parameter_df.index
     ]
     pp.parameter_df.loc[
@@ -103,9 +106,12 @@ def generate_average_pretraining_problem(
     """Creates a pypesto problem that can be used to train the mechanistic model on the average of all samples"""
     # construct problem based on petab for pypesto subproblem
     pp = importer.petab_problem
+    # PEtab requires 0/1 here; petab >= 0.11 rejects booleans in its lint.
     pp.parameter_df[petab.ESTIMATE] = [
-        not x.startswith(MODEL_FEATURE_PREFIX)
-        and pp.parameter_df[petab.ESTIMATE][x]
+        int(
+            not x.startswith(MODEL_FEATURE_PREFIX)
+            and pp.parameter_df[petab.ESTIMATE][x]
+        )
         for x in pp.parameter_df.index
     ]
     pp.parameter_df.loc[

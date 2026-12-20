@@ -24,11 +24,16 @@
 pandas>=2.3,<3
 
 # ---------------------------------------------------------------------------
-# Mechanistic model, PEtab and optimisation
-amici
-petab
-pypesto
-pysb
+# Mechanistic model, PEtab and optimisation.  The code uses the AMICI 1.x API
+# (amici.sim.sundials, amici.importers); pipeline jobs run in envs/dmm.yaml,
+# which pins the exact versions.
+amici[petab,pysb]>=1.3
+petab>=0.11
+pypesto[amici,petab]>=0.8
+# PySB 1.17.0 on PyPI pins sympy<1.12, incompatible with AMICI (sympy>=1.12.1);
+# the main branch lifts the pin.
+pysb @ git+https://github.com/pysb/pysb@9fc6bcb118683ad851e0a4d5604abe646f77cae3
+bionetgen  # BioNetGen for PySB network generation
 fides
 sympy
 
@@ -57,8 +62,10 @@ plotnine
 wandb
 tqdm
 
-# Workflow and CLI
-snakemake
+# Workflow and CLI.  estimationCluster.sh needs Snakemake 9 and the SLURM
+# executor plugin; jobs run in conda environments (conda >= 24.7.1 on PATH).
+snakemake>=9
+snakemake-executor-plugin-slurm
 fire
 
 # Notebook execution (run_notebooks.py)

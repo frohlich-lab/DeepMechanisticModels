@@ -2,14 +2,15 @@ import logging
 from pathlib import Path
 from typing import Tuple
 
-import amici
-import amici.petab.conditions
-import amici.pysb_import
 import pandas as pd
 import pypesto.objective
 import pypesto.objective.jax
 import pysb
 import pysb.export
+from amici.sim.sundials import (
+    SteadyStateComputationMode,
+    SteadyStateSensitivityMode,
+)
 
 from dmm.mechanistic_model import MechanisticModel
 from dmm.problem import ParameterBounds, Problem
@@ -52,13 +53,13 @@ class CytofProblem(Problem):
         return model
 
     def apply_solver_settings(self, solver):
-        solver.setMaxSteps(int(2e4))
-        solver.setNewtonMaxSteps(int(100))
-        solver.setAbsoluteTolerance(1e-10)
-        solver.setRelativeTolerance(1e-10)
-        solver.setAbsoluteToleranceSteadyState(1e-6)
-        solver.setRelativeToleranceSteadyState(1e-6)
-        solver.setNewtonStepSteadyStateCheck(True)
+        solver.set_max_steps(int(2e4))
+        solver.set_newton_max_steps(int(100))
+        solver.set_absolute_tolerance(1e-10)
+        solver.set_relative_tolerance(1e-10)
+        solver.set_absolute_tolerance_steady_state(1e-6)
+        solver.set_relative_tolerance_steady_state(1e-6)
+        solver.set_newton_step_steady_state_check(True)
 
     def apply_objective_settings(self, objective, n_threads: int = 1):
         amiobjective = None
@@ -100,37 +101,40 @@ class CytofProblem(Problem):
         amiobjective.guess_steadystate = False
         amiobjective.n_threads = n_threads
         self.apply_solver_settings(amiobjective.amici_solver)
-        amiobjective.amici_model.setSteadyStateSensitivityMode(
-            amici.SteadyStateSensitivityMode.newtonOnly
+        amiobjective.amici_model.set_steady_state_sensitivity_mode(
+            SteadyStateSensitivityMode.newtonOnly
         )
-        amiobjective.amici_model.setSteadyStateComputationMode(
-            amici.SteadyStateComputationMode.integrationOnly
+        amiobjective.amici_model.set_steady_state_computation_mode(
+            SteadyStateComputationMode.integrationOnly
         )
 
         for e in amiobjective.edatas:
             # we do not want to reinitialize EGFR (or really anything else)
-            e.reinitializeFixedParameterInitialStates = False
-            fp = list(e.fixedParameters)
+            e.reinitialize_fixed_parameter_initial_states = False
+            fp = list(e.fixed_parameters)
             if (
                 "__" in e.id.split("+")[0]
                 and e.id.split("+")[0].split("__")[1] != "full"
             ):  # perturbation conditions only
-                if "EGF_0" in amiobjective.amici_model.getFixedParameterIds():
+                if (
+                    "EGF_0"
+                    in amiobjective.amici_model.get_fixed_parameter_ids()
+                ):
                     fp[
-                        amiobjective.amici_model.getFixedParameterIds().index(
+                        amiobjective.amici_model.get_fixed_parameter_ids().index(
                             "EGF_0"
                         )
                     ] = 0
                 if (
                     "serum_0"
-                    in amiobjective.amici_model.getFixedParameterIds()
+                    in amiobjective.amici_model.get_fixed_parameter_ids()
                 ):
                     fp[
-                        amiobjective.amici_model.getFixedParameterIds().index(
+                        amiobjective.amici_model.get_fixed_parameter_ids().index(
                             "serum_0"
                         )
                     ] = 0
-                e.fixedParametersPresimulation = tuple(fp)
+                e.fixed_parameters_presimulation = tuple(fp)
                 e.t_presim = 15
 
     @staticmethod

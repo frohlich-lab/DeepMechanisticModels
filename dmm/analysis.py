@@ -3,7 +3,7 @@ import jax.random as jr
 import numpy as np
 import pandas as pd
 import petab.v1 as petab
-from amici.petab import rdatas_to_simulation_df
+from amici.sim.sundials.petab.v1 import rdatas_to_simulation_df
 from pypesto.C import MODE_RES, RDATAS
 
 from .config_options import scan_attributes
