@@ -88,6 +88,12 @@ rule load_data:
         'python3 {input.script}'
 
 rule process_data:
+    # The gain-corrected dataset is NOT built from raw data -- it is derived from the
+    # uncorrected PEtab tables by scripts/make_gain_corrected_dataset.py (see
+    # rule gain_correct_data).  Without this constraint process_data matches it too and
+    # would overwrite the correction with uncorrected measurements under the same name.
+    wildcard_constraints:
+        data=r"(?!.*_gaincorr$).+",
     input:
         script='process_data.py',
         model_code=dmm_dir / 'mechanistic_model.py',
@@ -113,6 +119,37 @@ rule process_data:
             f'--{arg}={{wildcards.{arg}}}'
             for arg in ('model', 'data')
         )
+
+rule gain_correct_data:
+    """Derive the gain-corrected PEtab tables from the uncorrected ones.
+
+    Removes the baseline panel factor as a per-line multiplicative gain on the raw
+    (pre-asinh) scale.  Gains are out of sample: leave-one-out across the training
+    lines, projected from all of them onto the held-out ones.
+    """
+    input:
+        script='scripts/make_gain_corrected_dataset.py',
+        source=expand(
+            tpl_petab_file,
+            model='{model}',
+            data='dream_cytof',
+            file=['measurements', 'conditions', 'observables']
+        )
+    output:
+        datafiles=expand(
+            tpl_petab_file,
+            model='{model}',
+            data='dream_cytof_gaincorr',
+            file=['measurements', 'conditions', 'observables']
+        )
+    resources:
+        mem="24GB",
+        runtime="1h",
+        nodes=1,
+        threads=1
+    shell:
+        'python3 {input.script} --models {wildcards.model}'
+
 
 rule compile_mechanistic_model:
     input:
