@@ -87,13 +87,16 @@ rule load_data:
     shell:
         'python3 {input.script}'
 
+# The gain-corrected dataset is NOT built from raw data -- it is derived from the
+# uncorrected PEtab tables by scripts/make_gain_corrected_dataset.py.  process_data
+# matches any {data} and so claims those files too; without this it would overwrite
+# the correction with uncorrected measurements under the same name.  A wildcard
+# constraint does not work here: "$" in a constraint anchors to the end of the whole
+# filename, not the end of the wildcard, so a "not _gaincorr" pattern never matches.
+ruleorder: gain_correct_data > process_data
+
+
 rule process_data:
-    # The gain-corrected dataset is NOT built from raw data -- it is derived from the
-    # uncorrected PEtab tables by scripts/make_gain_corrected_dataset.py (see
-    # rule gain_correct_data).  Without this constraint process_data matches it too and
-    # would overwrite the correction with uncorrected measurements under the same name.
-    wildcard_constraints:
-        data=r"(?!.*_gaincorr$).+",
     input:
         script='process_data.py',
         model_code=dmm_dir / 'mechanistic_model.py',
