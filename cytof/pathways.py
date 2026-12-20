@@ -14,6 +14,7 @@ def add_egfr(model):
             par = f"{gf}_eq"
             erbb3_activators.append(f"{gf}_eq")
             model.parameters.add(par)
+            model.integrated_inputs.add(par)
     model.pathway_elements["ERBB3"] = {
         "Y1289": (
             erbb3_activators,
@@ -33,6 +34,7 @@ def add_egfr(model):
             par = f"{gf}_eq"
             egfr_activators.append(f"{gf}_eq")
             model.parameters.add(par)
+            model.integrated_inputs.add(par)
     model.pathway_elements["EGFR"] = {
         "Y1173": (
             egfr_activators,
@@ -63,6 +65,7 @@ def add_mapk(model):
         if model.has_modification(f"m{mut.lower()}"):
             par = f"m_{mut}"
             model.parameters.add(par)
+            model.integrated_inputs.add(par)
             mek_activators.append(par)
 
     # iMEK can inhibit activation by m_BRAF
@@ -109,6 +112,7 @@ def add_p38(model):
         if model.has_modification(f"m{mut.lower()}"):
             par = f"m_{mut}"
             model.parameters.add(par)
+            model.integrated_inputs.add(par)
             mkk_activators.append(par)
     model.pathway_elements["MKK4"] = {
         "S257": (list(active_rtks), list(rtk_feedback))

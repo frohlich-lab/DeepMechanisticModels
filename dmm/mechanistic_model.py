@@ -24,6 +24,10 @@ class MechanisticModel:
         self.require_phosphorylation: dict[str, str] = {}
         self.require_compartment: dict[str, str] = {}
         self.parameters: set[str] = set()
+        # Inputs taken from data on each cell line (ligand transcripts,
+        # mutations). Their weights are shared by all cell lines: a per-line
+        # weight could absorb the input's per-line value.
+        self.integrated_inputs: set[str] = set()
         self.components: tuple[str, ...] = ()
         self.modifications: tuple[str, ...] = ()
 
@@ -60,6 +64,7 @@ class MechanisticModel:
             add_delay=self.delays,
             require_compartment=self.require_compartment,
             require_phosphorylation=self.require_phosphorylation,
+            integrated_inputs=self.integrated_inputs,
         )
 
         add_observables(pysb_model)
@@ -72,7 +77,7 @@ class MechanisticModel:
 from . import MODEL_FEATURE_PREFIX
 
 
-def add_parameter(name: str, model: Model):
+def add_parameter(name: str, model: Model, per_line: bool = True):
     """Adds a parameter to the model
 
     :param model:
@@ -81,8 +86,10 @@ def add_parameter(name: str, model: Model):
     :param name:
         name of the parameter
 
-    :param value:
-        value of the parameter
+    :param per_line:
+        whether the parameter deviates per cell line: if so it is the shared
+        ``MED_{name}`` times the per-line ``DEV_{name}`` that the network
+        predicts, otherwise ``MED_{name}`` alone
     """
     if name in model.expressions.keys():
         return model.expressions[name]
@@ -91,6 +98,8 @@ def add_parameter(name: str, model: Model):
         kavg = Parameter(f"MED_{name}", 1.0)
     else:
         kavg = model.parameters[f"MED_{name}"]
+    if not per_line:
+        return Expression(name, kavg)
     kmod = get_autoencoder_modulator(kavg, model)
     return Expression(name, kavg * kmod)
 
@@ -103,6 +112,7 @@ def generate_pathway(
     add_delay=None,
     require_compartment=None,
     require_phosphorylation=None,
+    integrated_inputs=(),
 ):
     """Adds synthesis and phospho-signal transduction rules to the model
     based on the input specifications
@@ -112,6 +122,10 @@ def generate_pathway(
 
     :param proteins:
         pathway specification
+
+    :param integrated_inputs:
+        modulators that are inputs from data, whose weights do not deviate
+        per cell line
     """
     if add_delay is None:
         add_delay = {}
@@ -159,6 +173,7 @@ def generate_pathway(
                 require_phosphorylation=require_phosphorylation.get(
                     f"{p_name}_{site}"
                 ),
+                integrated_inputs=integrated_inputs,
             )
 
 
@@ -329,6 +344,7 @@ def add_activation(
     require_phosphorylation: str | None,
     activators: Iterable[str] = (),
     deactivators: Iterable[str] = (),
+    integrated_inputs: Iterable[str] = (),
 ):
     """Adds activation/deactivation rules to a specific site
 
@@ -348,6 +364,10 @@ def add_activation(
     :param deactivators:
         molecular species that deactivate the respective site, format
         according to modulator format in :py:func:`add_or_get_modulator_obs`
+
+    :param integrated_inputs:
+        modulators that are inputs from data on each cell line; their weights
+        are shared by all cell lines (no ``DEV_`` parameter)
 
     """
     if activators is None:
@@ -415,7 +435,11 @@ def add_activation(
 
     for activator in activators:
         factor = add_or_get_modulator_obs(model, activator)
-        weight = add_parameter(f"{forward_name}_{activator}_kw", model)
+        weight = add_parameter(
+            f"{forward_name}_{activator}_kw",
+            model,
+            per_line=activator not in integrated_inputs,
+        )
         factor *= weight
         activations.append(
             Expression(f"{forward_name}_{activator}_activating_factor", factor)
@@ -424,7 +448,11 @@ def add_activation(
     deactivations = []
     for deactivator in deactivators:
         factor = add_or_get_modulator_obs(model, deactivator)
-        weight = add_parameter(f"{forward_name}_{deactivator}_kw", model)
+        weight = add_parameter(
+            f"{forward_name}_{deactivator}_kw",
+            model,
+            per_line=deactivator not in integrated_inputs,
+        )
         factor *= weight
         deactivations.append(
             Expression(

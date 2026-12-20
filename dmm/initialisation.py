@@ -151,11 +151,17 @@ def sort_features(
     # must match when reshaping the inflated matrix
     if pypesto_problem is None:
         return features.values
-    ref_par = pypesto_problem.x_names[0].replace(MEDIAN_FEATURE_PREFIX, "")
-    samples = [
-        par.split("__")[-1]
+    # the samples in the order of the deviation blocks, read off the first
+    #  deviation parameter (DEV_{name}__{sample})
+    ref_par = next(
+        par.rsplit("__", 1)[0]
         for par in pypesto_problem.x_names
-        if par.startswith(MODEL_FEATURE_PREFIX + ref_par)
+        if par.startswith(MODEL_FEATURE_PREFIX)
+    )
+    samples = [
+        par.rsplit("__", 1)[1]
+        for par in pypesto_problem.x_names
+        if par.rsplit("__", 1)[0] == ref_par
     ]
     input_features = features.loc[samples, :].values
     return input_features
