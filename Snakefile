@@ -250,7 +250,9 @@ rule estimate_parameters:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
             for arg in scan_attributes
-        ) + ' --threads={resources.threads} --date_tag={DATE_TAG} --figure={FIGURE}'
+        # data is not a scan attribute, and without it train.py falls back to
+        #  Conf's default dataset (dream_cytof)
+        ) + ' --data={wildcards.data} --threads={resources.threads} --date_tag={DATE_TAG} --figure={FIGURE}'
 
 rule evaluate_training:
     input:
@@ -279,7 +281,8 @@ rule evaluate_training:
         'python3 {input.script} ' + ' '.join(
             f'--{arg}={{wildcards.{arg}}}'
             for arg in scan_attributes
-        )
+        # as in estimate_parameters: data is not a scan attribute
+        ) + ' --data={wildcards.data}'
 
 rule evaluate_regressors:
     input:
