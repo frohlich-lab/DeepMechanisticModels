@@ -26,6 +26,7 @@ from figure_config import (
     FONTSIZE_HEADING,
     LW_THIN,
     configure_axis_spines,
+    phospho_label,
 )
 
 _adjust_text = None
@@ -366,7 +367,7 @@ def draw_corr_barplot(
             ax.text(
                 0.02,
                 i,
-                feat,
+                phospho_label(feat),
                 ha="left",
                 va="center",
                 fontsize=FONTSIZE,
@@ -385,7 +386,7 @@ def draw_corr_barplot(
             ax.text(
                 -0.02,
                 i,
-                feat,
+                phospho_label(feat),
                 ha="right",
                 va="center",
                 fontsize=FONTSIZE,

@@ -408,9 +408,14 @@ def paired_tests(
 PLOT_BOXES = {
     ("DMM", "train"): "DMM\n(train)",
     ("DMM", "val"): "DMM\n(test)",
-    ("elasticnet", "val"): "Linear reg.\n(test)",
+    ("elasticnet", "val"): "Lin. reg.\n(test)",
 }
 NOISE_LINE_STYLE = {"color": "#ff7f0e", "linestyle": "--"}
+
+
+# Box width in category units; the tags of the highlighted combos go just
+# right of the DMM test box, clear of the next box
+BOX_WIDTH = 0.5
 
 
 def plot_rmse_by_method(
@@ -467,7 +472,7 @@ def plot_rmse_by_method(
         hue="method",
         palette={boxes[key]: colors.get(key, "#bdbdbd") for key in keys},
         legend=False,
-        width=0.6,
+        width=BOX_WIDTH,
         linewidth=LW_THIN,
         fliersize=0,
         ax=ax,
@@ -523,7 +528,7 @@ def plot_rmse_by_method(
                 zorder=5,
             )
             ax.text(
-                test_x + 0.34,
+                test_x + BOX_WIDTH / 2 + 0.05,  # just right of the box
                 test[key],
                 tag,
                 ha="left",
